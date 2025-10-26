@@ -98,11 +98,11 @@ All documentation is available in the [`docs/`](./docs/) directory:
 ## Technology Stack
 
 - **Python**: >= 3.11
-- **MCP SDK**: >= 1.1.0
-- **httpx**: >= 0.27.0 (Async HTTP client)
-- **Pydantic**: >= 2.9.0 (Validation)
-- **PyYAML**: >= 6.0 (Configuration)
-- **Cryptography**: >= 43.0.0 (Security)
+- **MCP SDK**: >= 1.19.0
+- **httpx**: >= 0.28.0 (Async HTTP client)
+- **Pydantic**: >= 2.12.0 (Validation)
+- **PyYAML**: >= 6.0.3 (Configuration)
+- **Cryptography**: >= 46.0.0 (Security)
 
 ## Development
 

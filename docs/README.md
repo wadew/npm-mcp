@@ -328,16 +328,24 @@ ruff format .
 
 ### Core
 - **Python**: >= 3.11
-- **mcp**: >= 1.1.0 (Official MCP SDK)
-- **httpx**: >= 0.27.0 (Async HTTP client)
-- **pydantic**: >= 2.9.0 (Data validation)
-- **pyyaml**: >= 6.0 (Config parsing)
-- **cryptography**: >= 43.0.0 (Encryption)
+- **mcp**: >= 1.19.0 (Official MCP SDK)
+- **httpx**: >= 0.28.0 (Async HTTP client)
+- **pydantic**: >= 2.12.0 (Data validation)
+- **pyyaml**: >= 6.0.3 (Config parsing)
+- **cryptography**: >= 46.0.0 (Encryption)
+- **keyring**: >= 25.6.0 (OS credential storage)
+- **python-dotenv**: >= 1.1.0 (Environment variables)
+- **structlog**: >= 25.4.0 (Structured logging)
+- **tenacity**: >= 9.1.0 (Retry logic)
 
-### Optional
-- **keyring**: >= 25.0.0 (OS credential storage)
-- **structlog**: >= 24.0.0 (Structured logging)
-- **tenacity**: >= 9.0.0 (Retry logic)
+### Development
+- **pytest**: >= 8.4.0 (Testing framework)
+- **pytest-asyncio**: >= 1.2.0 (Async testing)
+- **pytest-cov**: >= 7.0.0 (Coverage reporting)
+- **pytest-mock**: >= 3.15.0 (Mocking)
+- **ruff**: >= 0.14.0 (Linting and formatting)
+- **mypy**: >= 1.18.0 (Type checking)
+- **types-pyyaml**: >= 6.0.12 (Type stubs)
 
 See [pyproject.toml](../pyproject.toml) for complete dependency list.
 

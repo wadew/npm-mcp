@@ -1056,17 +1056,22 @@ For multi-user MCP deployments:
 
 ```
 Python >= 3.11
-mcp >= 1.1.0                  # Official MCP SDK
-httpx >= 0.27.0               # Async HTTP client
-pydantic >= 2.9.0             # Data validation
-pyyaml >= 6.0                 # Config file parsing
-cryptography >= 43.0.0        # Encryption
-keyring >= 25.0.0             # Credential storage
-python-dotenv >= 1.0.0        # Environment variable management
-structlog >= 24.0.0           # Structured logging
-tenacity >= 9.0.0             # Retry logic
-pytest >= 8.0.0               # Testing
-pytest-asyncio >= 0.24.0      # Async testing
+mcp >= 1.19.0                 # Official MCP SDK
+httpx >= 0.28.0               # Async HTTP client
+pydantic >= 2.12.0            # Data validation
+pyyaml >= 6.0.3               # Config file parsing
+cryptography >= 46.0.0        # Encryption
+keyring >= 25.6.0             # Credential storage
+python-dotenv >= 1.1.0        # Environment variable management
+structlog >= 25.4.0           # Structured logging
+tenacity >= 9.1.0             # Retry logic
+pytest >= 8.4.0               # Testing
+pytest-asyncio >= 1.2.0       # Async testing
+pytest-cov >= 7.0.0           # Coverage reporting
+pytest-mock >= 3.15.0         # Mocking
+ruff >= 0.14.0                # Linting and formatting
+mypy >= 1.18.0                # Type checking
+types-pyyaml >= 6.0.12        # Type stubs for PyYAML
 ```
 
 ### 10.2 Project Structure

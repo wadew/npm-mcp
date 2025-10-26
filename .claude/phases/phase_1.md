@@ -1,0 +1,603 @@
+# Phase 1: Foundation (Weeks 1-2)
+
+## Overview
+
+Phase 1 establishes the foundational infrastructure for the NPM MCP Server. This phase focuses on core components that all subsequent features will depend on: configuration management, authentication, HTTP communication, data models, and logging.
+
+**Status**: 🔄 In Progress
+**Start Date**: 2025-10-26
+**Target Completion**: 2025-11-09 (2 weeks)
+**Current Progress**: 0%
+
+## Prerequisites
+
+- [x] PRD reviewed and understood
+- [x] Project structure designed
+- [x] Technology stack selected
+- [x] Development environment ready
+- [x] Git repository initialized
+- [ ] Python 3.11+ installed and verified
+- [ ] Virtual environment created
+- [ ] IDE/editor configured with Python support
+
+## Technical Specifications
+
+### Architecture
+
+Phase 1 implements the foundational layers:
+
+```
+┌─────────────────────────────────────┐
+│         Configuration Layer         │
+│  • YAML/Env parsing                 │
+│  • Credential encryption            │
+│  • Validation (Pydantic)            │
+└─────────────┬───────────────────────┘
+              │
+┌─────────────▼───────────────────────┐
+│       Authentication Layer          │
+│  • JWT token generation             │
+│  • Token caching (memory/disk)      │
+│  • Automatic refresh                │
+└─────────────┬───────────────────────┘
+              │
+┌─────────────▼───────────────────────┐
+│         HTTP Client Layer           │
+│  • Async httpx client               │
+│  • Retry logic (tenacity)           │
+│  • Connection pooling               │
+│  • Error handling                   │
+└─────────────┬───────────────────────┘
+              │
+┌─────────────▼───────────────────────┐
+│         Data Model Layer            │
+│  • Pydantic models for all NPM      │
+│    resources (ProxyHost,            │
+│    Certificate, AccessList, etc.)   │
+└─────────────────────────────────────┘
+```
+
+### Components
+
+#### 1. Configuration System (`src/npm_mcp/config/`)
+
+**Files**:
+- `models.py`: Pydantic models for configuration
+- `loader.py`: YAML and environment variable parsing
+- `validation.py`: Configuration validation logic
+- `encryption.py`: Credential encryption/decryption
+
+**Key Classes**:
+```python
+class InstanceConfig(BaseModel):
+    """Configuration for a single NPM instance"""
+    name: str
+    host: str
+    port: int = 81
+    use_https: bool = False
+    username: Optional[str] = None
+    password: Optional[str] = None
+    api_token: Optional[str] = None
+    default: bool = False
+
+class GlobalSettings(BaseModel):
+    """Global MCP server settings"""
+    default_timeout: int = 30
+    retry_attempts: int = 3
+    log_level: str = "INFO"
+    cache_tokens: bool = True
+    token_cache_dir: Path = Path.home() / ".npm-mcp" / "tokens"
+
+class Config(BaseModel):
+    """Complete configuration"""
+    instances: List[InstanceConfig]
+    settings: GlobalSettings
+```
+
+**Features**:
+- Load from YAML file (`~/.npm-mcp/instances.yaml`)
+- Load from environment variable (`NPM_INSTANCES` JSON)
+- Support for environment variable references in config (`${VAR_NAME}`)
+- Credential encryption using `cryptography.fernet`
+- Validation of all configuration values
+- Default value handling
+
+#### 2. Authentication Manager (`src/npm_mcp/auth/`)
+
+**Files**:
+- `manager.py`: Main authentication manager
+- `token_cache.py`: Token caching implementation
+- `credentials.py`: Secure credential storage
+
+**Key Classes**:
+```python
+class AuthManager:
+    """Manages authentication for all NPM instances"""
+
+    async def authenticate(self, instance_name: str) -> str:
+        """Authenticate and return JWT token"""
+
+    async def get_valid_token(self, instance_name: str) -> str:
+        """Get a valid token (from cache or new auth)"""
+
+    async def refresh_token(self, instance_name: str) -> str:
+        """Refresh an expiring token"""
+
+    def is_token_valid(self, token: str) -> bool:
+        """Check if token is valid and not expired"""
+```
+
+**Features**:
+- JWT token generation via NPM API
+- Token caching (in-memory and optional disk)
+- Automatic token refresh before expiration
+- Handle 401 responses with re-authentication
+- Per-instance token management
+- Token expiration detection and proactive refresh
+
+#### 3. HTTP Client (`src/npm_mcp/client/`)
+
+**Files**:
+- `http_client.py`: Low-level HTTP client wrapper
+- `npm_client.py`: NPM-specific API client
+- `error_handler.py`: Error handling and retries
+
+**Key Classes**:
+```python
+class HTTPClient:
+    """Async HTTP client with retry logic"""
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        headers: Optional[Dict] = None,
+        json: Optional[Dict] = None,
+        params: Optional[Dict] = None,
+    ) -> httpx.Response:
+        """Make HTTP request with retry logic"""
+
+class NPMClient:
+    """NPM API client"""
+
+    def __init__(self, instance_config: InstanceConfig, auth_manager: AuthManager):
+        """Initialize with instance config and auth"""
+
+    async def get(self, endpoint: str, **kwargs) -> Dict:
+        """GET request to NPM API"""
+
+    async def post(self, endpoint: str, **kwargs) -> Dict:
+        """POST request to NPM API"""
+
+    async def put(self, endpoint: str, **kwargs) -> Dict:
+        """PUT request to NPM API"""
+
+    async def delete(self, endpoint: str, **kwargs) -> Dict:
+        """DELETE request to NPM API"""
+```
+
+**Features**:
+- Async HTTP operations using `httpx`
+- Automatic retry with exponential backoff (using `tenacity`)
+- Connection pooling per instance
+- Automatic authentication header injection
+- Comprehensive error handling
+- Request/response logging
+- Timeout handling
+
+#### 4. Data Models (`src/npm_mcp/models/`)
+
+**Files**:
+- `common.py`: Common/shared models
+- `proxy_host.py`: Proxy host models
+- `certificate.py`: SSL certificate models
+- `access_list.py`: Access list models
+- `stream.py`: Stream forwarding models
+- `redirection.py`: Redirection models
+- `user.py`: User models
+- `dead_host.py`: Dead host models
+
+**Example Models**:
+```python
+class ProxyHost(BaseModel):
+    """NPM Proxy Host model"""
+    id: Optional[int] = None
+    domain_names: List[str]
+    forward_scheme: str  # http or https
+    forward_host: str
+    forward_port: int
+    certificate_id: Optional[int] = None
+    ssl_forced: bool = False
+    http2_support: bool = False
+    hsts_enabled: bool = False
+    enabled: bool = True
+    # ... additional fields
+
+class Certificate(BaseModel):
+    """NPM SSL Certificate model"""
+    id: Optional[int] = None
+    provider: str  # letsencrypt, other
+    nice_name: str
+    domain_names: List[str]
+    expires_on: datetime
+    # ... additional fields
+```
+
+**Features**:
+- Complete Pydantic v2 models for all NPM resources
+- Validation for all fields
+- Type safety with full type hints
+- Serialization/deserialization for API communication
+- Custom validators for business logic
+- Support for optional fields and defaults
+
+#### 5. Logging System (`src/npm_mcp/utils/logging.py`)
+
+**Features**:
+- Structured logging using `structlog`
+- Configurable log levels
+- Context-aware logging (instance_name, user_id, operation)
+- JSON output for production
+- Human-readable output for development
+- Performance logging (timing decorators)
+- No credential logging (automatic redaction)
+
+### Interfaces
+
+#### Configuration Loading
+```python
+from npm_mcp.config.loader import load_config
+
+# Load from default location
+config = await load_config()
+
+# Load from specific file
+config = await load_config(config_path="/path/to/config.yaml")
+
+# Load from environment
+config = await load_config(from_env=True)
+```
+
+#### Authentication
+```python
+from npm_mcp.auth.manager import AuthManager
+
+auth_manager = AuthManager(config)
+
+# Get valid token (cached or new)
+token = await auth_manager.get_valid_token("production")
+
+# Force re-authentication
+token = await auth_manager.authenticate("production")
+```
+
+#### NPM API Client
+```python
+from npm_mcp.client.npm_client import NPMClient
+
+client = NPMClient(instance_config, auth_manager)
+
+# GET request
+proxy_hosts = await client.get("/api/nginx/proxy-hosts")
+
+# POST request
+new_host = await client.post("/api/nginx/proxy-hosts", json={...})
+```
+
+## Implementation Checklist
+
+### Week 1: Configuration and Authentication
+
+#### Day 1-2: Project Setup
+- [ ] Create virtual environment: `python -m venv venv`
+- [ ] Install core dependencies in `pyproject.toml`
+- [ ] Set up project structure (src/, tests/, etc.)
+- [ ] Configure `pytest.ini` and `pytest` fixtures
+- [ ] Set up `ruff` configuration in `pyproject.toml`
+- [ ] Set up `mypy` configuration in `pyproject.toml`
+- [ ] Create initial `.gitignore`
+- [ ] Initialize Git repository (if not done)
+- [ ] Create `README.md` with setup instructions
+- [ ] Document development environment setup
+
+**Tests**: None yet (setup phase)
+**Coverage Target**: N/A
+
+#### Day 3-4: Configuration System
+- [ ] **TDD**: Write tests for `InstanceConfig` validation
+- [ ] Implement `InstanceConfig` Pydantic model
+- [ ] **TDD**: Write tests for `GlobalSettings` validation
+- [ ] Implement `GlobalSettings` Pydantic model
+- [ ] **TDD**: Write tests for `Config` validation
+- [ ] Implement `Config` Pydantic model
+- [ ] **TDD**: Write tests for YAML config loading
+- [ ] Implement YAML config loader
+- [ ] **TDD**: Write tests for environment variable loading
+- [ ] Implement environment variable config loader
+- [ ] **TDD**: Write tests for environment variable substitution
+- [ ] Implement environment variable substitution (e.g., `${NPM_PASSWORD}`)
+- [ ] **TDD**: Write tests for config validation
+- [ ] Implement configuration validation logic
+- [ ] **TDD**: Write tests for credential encryption
+- [ ] Implement credential encryption using `cryptography.fernet`
+- [ ] Create example configuration file (`instances.example.yaml`)
+
+**Tests**: 20-25 test cases
+**Coverage Target**: > 90% for config module
+
+#### Day 5: Authentication Manager - Part 1
+- [ ] **TDD**: Write tests for JWT token parsing
+- [ ] Implement JWT token parsing and validation
+- [ ] **TDD**: Write tests for token expiration checking
+- [ ] Implement token expiration detection
+- [ ] **TDD**: Write tests for NPM authentication API call
+- [ ] Implement authentication API call (POST /api/tokens)
+- [ ] **TDD**: Write tests for authentication error handling
+- [ ] Implement error handling for auth failures
+- [ ] **TDD**: Write tests for credential validation
+- [ ] Implement credential validation
+
+**Tests**: 15-20 test cases
+**Coverage Target**: > 85% for auth manager basics
+
+### Week 2: HTTP Client and Data Models
+
+#### Day 6-7: Authentication Manager - Part 2
+- [ ] **TDD**: Write tests for in-memory token caching
+- [ ] Implement in-memory token cache
+- [ ] **TDD**: Write tests for disk token caching
+- [ ] Implement disk token cache (encrypted)
+- [ ] **TDD**: Write tests for token refresh logic
+- [ ] Implement automatic token refresh
+- [ ] **TDD**: Write tests for 401 response handling
+- [ ] Implement 401 response handler with re-authentication
+- [ ] **TDD**: Write tests for multi-instance token management
+- [ ] Implement per-instance token management
+- [ ] **TDD**: Write integration test for full auth flow
+- [ ] Verify full authentication flow works end-to-end
+
+**Tests**: 20-25 test cases
+**Coverage Target**: > 90% for auth module
+
+#### Day 8-9: HTTP Client
+- [ ] **TDD**: Write tests for basic HTTP requests (GET, POST, PUT, DELETE)
+- [ ] Implement `HTTPClient` with async httpx
+- [ ] **TDD**: Write tests for retry logic
+- [ ] Implement retry logic using `tenacity`
+- [ ] **TDD**: Write tests for timeout handling
+- [ ] Implement timeout handling
+- [ ] **TDD**: Write tests for connection pooling
+- [ ] Implement connection pooling configuration
+- [ ] **TDD**: Write tests for error responses (400, 404, 500)
+- [ ] Implement error response handling
+- [ ] **TDD**: Write tests for `NPMClient` wrapper
+- [ ] Implement `NPMClient` with automatic auth header injection
+- [ ] **TDD**: Write tests for NPM-specific endpoints
+- [ ] Implement NPM endpoint methods (get_proxy_hosts, etc.)
+- [ ] **TDD**: Write integration tests with mocked NPM API
+- [ ] Verify HTTP client works with mock NPM responses
+
+**Tests**: 25-30 test cases
+**Coverage Target**: > 85% for client module
+
+#### Day 10: Data Models - Core Resources
+- [ ] **TDD**: Write tests for `ProxyHost` model validation
+- [ ] Implement `ProxyHost` Pydantic model
+- [ ] **TDD**: Write tests for `Certificate` model validation
+- [ ] Implement `Certificate` Pydantic model
+- [ ] **TDD**: Write tests for `AccessList` model validation
+- [ ] Implement `AccessList` Pydantic model
+- [ ] **TDD**: Write tests for `Stream` model validation
+- [ ] Implement `Stream` Pydantic model
+- [ ] **TDD**: Write tests for model serialization/deserialization
+- [ ] Verify models work with NPM API JSON responses
+- [ ] Add custom validators for business logic
+
+**Tests**: 20-25 test cases
+**Coverage Target**: > 90% for core models
+
+#### Day 11: Data Models - Additional Resources
+- [ ] **TDD**: Write tests for `Redirection` model validation
+- [ ] Implement `Redirection` Pydantic model
+- [ ] **TDD**: Write tests for `DeadHost` model validation
+- [ ] Implement `DeadHost` Pydantic model
+- [ ] **TDD**: Write tests for `User` model validation
+- [ ] Implement `User` Pydantic model
+- [ ] **TDD**: Write tests for `Settings` model validation
+- [ ] Implement `Settings` Pydantic model
+- [ ] **TDD**: Write tests for common/shared models
+- [ ] Implement common models (Location, Metadata, etc.)
+- [ ] Add comprehensive docstrings to all models
+
+**Tests**: 15-20 test cases
+**Coverage Target**: > 90% for all models
+
+#### Day 12: Logging and Integration
+- [ ] **TDD**: Write tests for structured logging setup
+- [ ] Implement `structlog` configuration
+- [ ] **TDD**: Write tests for context-aware logging
+- [ ] Implement context binding for logs (instance_name, etc.)
+- [ ] **TDD**: Write tests for credential redaction
+- [ ] Implement automatic credential redaction in logs
+- [ ] **TDD**: Write tests for performance timing decorators
+- [ ] Implement timing decorators for logging
+- [ ] **TDD**: Write integration test for full foundation stack
+- [ ] Create end-to-end test: config → auth → HTTP → models
+- [ ] Run full test suite and ensure 80%+ coverage
+- [ ] Run linters (ruff) and type checker (mypy)
+- [ ] Fix any issues found
+
+**Tests**: 10-15 test cases
+**Coverage Target**: > 80% overall for Phase 1
+
+#### Day 13-14: Polish and Documentation
+- [ ] Review all code for consistency
+- [ ] Ensure all functions have docstrings
+- [ ] Ensure all type hints are complete
+- [ ] Run security scan for vulnerabilities
+- [ ] Update `README.md` with Phase 1 setup instructions
+- [ ] Create usage examples for each component
+- [ ] Document configuration options in detail
+- [ ] Create architecture diagrams for foundation layers
+- [ ] Complete Phase 1 retrospective
+- [ ] Plan Phase 2 kickoff
+- [ ] Create session summary for Phase 1 completion
+- [ ] Tag Phase 1 completion in Git
+
+**Tests**: Final verification
+**Coverage Target**: Maintain > 80%
+
+## Testing Requirements
+
+### Unit Tests
+
+**Coverage**: > 80% for all modules
+
+**Test Categories**:
+1. **Configuration Tests** (25+ tests)
+   - YAML parsing with valid/invalid data
+   - Environment variable loading
+   - Credential encryption/decryption
+   - Validation error handling
+   - Default value handling
+
+2. **Authentication Tests** (40+ tests)
+   - Token generation and parsing
+   - Token expiration detection
+   - Token caching (memory and disk)
+   - Token refresh logic
+   - 401 error handling
+   - Multi-instance token management
+
+3. **HTTP Client Tests** (30+ tests)
+   - All HTTP methods (GET, POST, PUT, DELETE)
+   - Retry logic with transient errors
+   - Timeout handling
+   - Connection pooling
+   - Error response handling
+   - Authentication header injection
+
+4. **Data Model Tests** (50+ tests)
+   - Field validation for all models
+   - Serialization/deserialization
+   - Custom validators
+   - Optional field handling
+   - Edge cases and boundary conditions
+
+5. **Logging Tests** (15+ tests)
+   - Log level configuration
+   - Context binding
+   - Credential redaction
+   - Structured output format
+
+**Total**: ~160+ unit tests
+
+### Integration Tests
+
+1. **Full Authentication Flow**
+   - Load config → authenticate → cache token → use token
+
+2. **End-to-End Foundation Stack**
+   - Config → Auth → HTTP Client → API call → Model parsing
+
+3. **Multi-Instance Management**
+   - Load multiple instances → authenticate each → use correct token
+
+### Mocking Strategy
+
+- Use `pytest-mock` for mocking dependencies
+- Use `httpx.MockTransport` for HTTP client testing
+- Mock NPM API responses with realistic data
+- Create fixtures for common test data
+
+## Success Criteria
+
+- [ ] All Phase 1 components implemented
+- [ ] All unit tests passing (160+ tests)
+- [ ] Integration tests passing
+- [ ] Test coverage >= 80% overall
+- [ ] Test coverage >= 85% for critical modules (auth, client)
+- [ ] All linters passing (`ruff check .`)
+- [ ] All type checks passing (`mypy src/`)
+- [ ] No security vulnerabilities identified
+- [ ] Configuration can load from YAML and environment
+- [ ] Authentication successfully generates and caches JWT tokens
+- [ ] HTTP client successfully makes requests with retry logic
+- [ ] All data models validate NPM API responses
+- [ ] Logging is structured and credentials are redacted
+- [ ] Documentation is complete for all components
+- [ ] Code is ready for Phase 2 MCP tool implementation
+
+## Deliverables
+
+1. **Code**
+   - Complete `src/npm_mcp/config/` module
+   - Complete `src/npm_mcp/auth/` module
+   - Complete `src/npm_mcp/client/` module
+   - Complete `src/npm_mcp/models/` module
+   - Complete `src/npm_mcp/utils/` module
+
+2. **Tests**
+   - `tests/unit/test_config/` - Configuration tests
+   - `tests/unit/test_auth/` - Authentication tests
+   - `tests/unit/test_client/` - HTTP client tests
+   - `tests/unit/test_models/` - Data model tests
+   - `tests/integration/test_foundation.py` - Integration tests
+
+3. **Documentation**
+   - Updated `README.md` with setup instructions
+   - Configuration documentation with examples
+   - API client usage examples
+   - Architecture diagrams
+
+4. **Configuration**
+   - `pyproject.toml` - Dependencies and project metadata
+   - `pytest.ini` - Pytest configuration
+   - `.ruff.toml` or ruff config in pyproject.toml
+   - `mypy.ini` or mypy config in pyproject.toml
+   - `instances.example.yaml` - Example configuration
+
+## Blockers and Risks
+
+### Identified Blockers
+None yet (will be updated during implementation)
+
+### Potential Risks
+
+1. **NPM API Documentation Gaps**
+   - **Mitigation**: Use NPM instance's `/api/schema` endpoint, inspect network traffic
+
+2. **Token Expiration Edge Cases**
+   - **Mitigation**: Comprehensive testing of edge cases, proactive refresh
+
+3. **Configuration Complexity**
+   - **Mitigation**: Clear examples, validation with helpful error messages
+
+4. **Async/Await Complexity**
+   - **Mitigation**: Use `pytest-asyncio`, clear async patterns
+
+## Next Steps After Phase 1
+
+Once Phase 1 is complete:
+
+1. Review Phase 1 retrospective
+2. Update `.claude/CLAUDE.md` with current phase = Phase 2
+3. Create Phase 2 documentation (`.claude/phases/phase_2.md`)
+4. Begin MCP server setup and first tools implementation
+5. Continue TDD methodology throughout Phase 2
+
+## References
+
+- **PRD Section 10.3**: Technical Implementation Plan
+- **PRD Section 10.2**: Project Structure
+- **MCP Python SDK**: https://github.com/modelcontextprotocol/python-sdk
+- **NPM API**: Available at `http://<npm-instance>:81/api/schema`
+- **Pydantic v2 Docs**: https://docs.pydantic.dev/latest/
+- **httpx Docs**: https://www.python-httpx.org/
+- **structlog Docs**: https://www.structlog.org/
+
+---
+
+**Phase Created**: 2025-10-26
+**Last Updated**: 2025-10-26
+**Status**: 🔄 In Progress (Day 0 - Initialization)

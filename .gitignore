@@ -138,5 +138,8 @@ instances.*.yaml
 *~
 .DS_Store
 
-# MCP
-.claude/
+# Ruff
+.ruff_cache/
+
+# MCP - Keep .claude/ directory for project management
+# .claude/ - COMMENTED OUT - we want to track this directory

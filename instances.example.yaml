@@ -1,0 +1,83 @@
+# NPM MCP Server Configuration Example
+#
+# This file demonstrates how to configure multiple Nginx Proxy Manager (NPM)
+# instances for the NPM MCP Server.
+#
+# Copy this file to one of the following locations:
+#   - ~/.npm-mcp/instances.yaml (recommended)
+#   - Custom location (specify with --config flag)
+#
+# You can use environment variables in your configuration with the syntax:
+#   ${VARIABLE_NAME}           - Required variable (fails if not set)
+#   ${VARIABLE_NAME:-default}  - Optional variable with default value
+
+# List of NPM instances to manage
+instances:
+  # Production instance example
+  - name: production
+    host: npm.example.com
+    port: 81                          # Default NPM API port
+    use_https: true                   # Use HTTPS for connections
+    username: admin@example.com       # NPM admin email
+    password: ${NPM_PROD_PASSWORD}    # Use environment variable for security
+    default: true                     # This instance is used when no instance is specified
+
+  # Staging instance with API token authentication
+  - name: staging
+    host: npm-staging.example.com
+    port: 81
+    use_https: true
+    api_token: ${NPM_STAGING_TOKEN}   # Pre-generated JWT token (alternative to username/password)
+    default: false
+
+  # Home lab instance (local network)
+  - name: homelab
+    host: 192.168.1.100
+    port: 81
+    use_https: false                  # HTTP for local testing
+    username: admin@local.homelab
+    password: ${NPM_HOMELAB_PASSWORD:-dev123}  # Default password for dev
+    default: false
+
+  # Development instance (minimal configuration)
+  - name: dev
+    host: localhost
+    port: 8081                        # Custom port
+    use_https: false
+    username: admin@dev.local
+    password: dev-password            # Plain password (not recommended for production)
+    default: false
+
+# Global MCP server settings
+settings:
+  # Default timeout for HTTP requests (in seconds)
+  default_timeout: 30
+
+  # Number of retry attempts for failed requests
+  retry_attempts: 3
+
+  # Logging level: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_level: INFO
+
+  # Whether to cache JWT tokens (recommended)
+  cache_tokens: true
+
+  # Directory for storing cached tokens
+  # Tokens are encrypted before being cached to disk
+  token_cache_dir: ~/.npm-mcp/tokens
+
+# Security Best Practices:
+# 1. NEVER commit passwords or API tokens to version control
+# 2. Always use environment variables for credentials in production
+# 3. Set restrictive file permissions on this config file: chmod 600 instances.yaml
+# 4. Use HTTPS (use_https: true) for production instances
+# 5. Consider using encrypted credentials with the CredentialEncryptor
+#
+# Example environment variables setup:
+#   export NPM_PROD_PASSWORD="your-secure-password"
+#   export NPM_STAGING_TOKEN="your-jwt-token"
+#   export NPM_HOMELAB_PASSWORD="your-homelab-password"
+#
+# Alternative: Load config from environment variable (JSON format):
+#   export NPM_MCP_CONFIG='{"instances":[{"name":"prod","host":"npm.example.com","username":"admin","password":"secret"}],"settings":{}}'
+#   npm-mcp --from-env

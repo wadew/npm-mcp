@@ -18,7 +18,7 @@ This MCP server provides full-featured access to Nginx Proxy Manager's API, allo
 
 ### Full NPM API Coverage
 - **100% API coverage**: All NPM endpoints supported
-- **25 semantic tools**: Intelligently grouped operations (not 1:1 API mapping)
+- **28 semantic tools**: Intelligently grouped operations with full instance CRUD (not 1:1 API mapping)
 - **Pydantic validation**: Type-safe operations with automatic validation
 - **Structured outputs**: JSON schema-validated responses
 
@@ -213,7 +213,7 @@ Add to your Claude Desktop configuration (`~/Library/Application Support/Claude/
 ┌──────────────────────────────▼──────────────────────────────┐
 │                    MCP Server (Python)                       │
 ├──────────────────────────────────────────────────────────────┤
-│  • Tool Registry & Router (25 semantic tools)                │
+│  • Tool Registry & Router (28 semantic tools)                │
 │  • Instance Configuration Manager                            │
 │  • Authentication & Session Manager (JWT)                    │
 │  • NPM API Client (httpx + retry logic)                      │
@@ -228,9 +228,9 @@ Add to your Claude Desktop configuration (`~/Library/Application Support/Claude/
 
 ## Tool Categories
 
-The MCP server provides **25 semantic tools** organized into 10 categories:
+The MCP server provides **28 semantic tools** organized into 10 categories:
 
-1. **Instance Management** (4 tools): Configure and manage NPM instances
+1. **Instance Management** (7 tools): Full CRUD operations on NPM instance configurations with persistent storage
 2. **Proxy Host Management** (3 tools): Create and manage reverse proxy hosts
 3. **Certificate Management** (3 tools): Handle SSL/TLS certificates
 4. **Access Control** (2 tools): Manage IP-based access lists and HTTP auth

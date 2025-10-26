@@ -1,8 +1,14 @@
 # Research Summary: Nginx Proxy Manager MCP Server
 
-**Date**: 2025-10-26
+**Date**: 2025-10-26 (Updated: 2025-10-26)
 **Phase**: Research & Planning Complete
 **Status**: Ready for Implementation
+
+---
+
+## Update Log
+
+**2025-10-26 Enhancement**: Instance Management tools expanded from 4 to 7 tools to support full CRUD operations with configuration persistence. Total tool count increased from 25 to 28. This enhancement enables LLMs to dynamically manage NPM instance configurations, credentials, and persistence without manual file editing.
 
 ---
 
@@ -13,8 +19,8 @@ This document summarizes the comprehensive research conducted for building an MC
 ### Key Findings
 
 1. **NPM API Coverage**: Identified 50+ API endpoints across 9 major categories
-2. **Tool Design**: Designed 25 semantic tools (vs 50+ if following 1:1 API mapping)
-3. **Multi-Instance**: Designed flexible configuration system supporting unlimited instances
+2. **Tool Design**: Designed 28 semantic tools with full instance CRUD (vs 50+ if following 1:1 API mapping)
+3. **Multi-Instance**: Designed flexible configuration system supporting unlimited instances with dynamic management
 4. **Security**: Multiple credential storage options with JWT token management
 5. **MCP Standards**: Following 2025 MCP best practices for production readiness
 
@@ -172,7 +178,7 @@ Analyzed Pydantic-compatible schemas for all NPM objects:
 
 **Impact on Design**:
 - NPM has 50+ API endpoints
-- Designed 25 semantic tools instead
+- Designed 28 semantic tools instead (including 7 for full instance CRUD)
 - Example: `npm_manage_proxy_host` consolidates create/update/delete/enable/disable operations
 
 #### 2. Schema Validation
@@ -672,14 +678,14 @@ The research phase has successfully:
 
 ✅ **Analyzed NPM Capabilities**: Comprehensive understanding of all features and API endpoints
 ✅ **Designed MCP Architecture**: Production-ready architecture following 2025 best practices
-✅ **Specified Tools**: 25 semantic tools with complete specifications
+✅ **Specified Tools**: 28 semantic tools with complete specifications (enhanced instance management)
 ✅ **Solved Multi-Instance**: Flexible configuration supporting unlimited instances
 ✅ **Secured Credentials**: Multiple storage options for different use cases
 ✅ **Planned Implementation**: Detailed 10-week roadmap with clear phases
 
 ### Key Achievements
 
-1. **Tool Design**: Reduced 50+ API endpoints to 25 semantic tools (50% reduction)
+1. **Tool Design**: Reduced 50+ API endpoints to 28 semantic tools (45% reduction, with enhanced instance management)
 2. **Documentation**: Created 200+ pages of comprehensive documentation
 3. **Security**: Designed multi-layered security with multiple credential storage options
 4. **Architecture**: Modular, testable, maintainable architecture

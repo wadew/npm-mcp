@@ -2,13 +2,13 @@
 
 This document provides a comprehensive catalog of all MCP tools available in the Nginx Proxy Manager MCP server.
 
-**Total Tools**: 25 semantic tools grouped into 10 categories
+**Total Tools**: 28 semantic tools grouped into 10 categories
 
 ---
 
 ## Table of Contents
 
-1. [Instance Management](#1-instance-management-4-tools)
+1. [Instance Management](#1-instance-management-7-tools)
 2. [Proxy Host Management](#2-proxy-host-management-3-tools)
 3. [Certificate Management](#3-certificate-management-3-tools)
 4. [Access Control](#4-access-control-2-tools)
@@ -20,23 +20,39 @@ This document provides a comprehensive catalog of all MCP tools available in the
 
 ---
 
-## 1. Instance Management (4 tools)
+## 1. Instance Management (7 tools)
 
-### 1.1 `npm_configure_instance`
+**Enhanced with Full CRUD**: Instance management now supports complete CRUD operations with persistent configuration storage, enabling LLMs to dynamically manage NPM instances without manual file editing.
 
-**Purpose**: Register or update an NPM instance configuration
+### 1.1 `npm_manage_instance`
+
+**Purpose**: Full CRUD operations on NPM instance configurations (create, update, delete, test)
 
 **Parameters**:
 ```json
 {
-  "instance_name": "production",           // Required: Unique identifier
-  "host": "npm.example.com",               // Required: Hostname or IP
-  "port": 81,                              // Optional: Default 81
-  "use_https": true,                       // Optional: Default false
-  "username": "admin@example.com",         // Required (or api_token)
-  "password": "secretpassword",            // Required (or api_token)
-  "api_token": "eyJhbGc...",               // Alternative to username/password
-  "set_default": true                      // Optional: Set as default instance
+  "operation": "create|update|delete|test", // Required: Operation type
+  "instance_name": "production",            // Required: Unique identifier
+
+  // Connection details (required for create/update):
+  "host": "npm.example.com",               // Hostname or IP address
+  "port": 81,                              // Port number (1-65535), default: 81
+  "use_https": true,                       // Use HTTPS for API, default: false
+  "verify_ssl": true,                      // Verify SSL certificates, default: true
+
+  // Authentication (either username/password OR api_token):
+  "username": "admin@example.com",         // Username for authentication
+  "password": "secretpassword",            // Password for authentication
+  "api_token": "eyJhbGc...",               // Alternative: pre-generated API token
+
+  // Configuration options:
+  "set_as_default": true,                  // Set as default instance, default: false
+  "persist_to_file": true,                 // Save to YAML config file, default: false
+  "config_file": "~/.npm-mcp/instances.yaml", // Config file path
+  "description": "Production NPM server",  // Instance description
+  "tags": ["production", "public"],        // Tags for organization
+  "test_connection": true,                 // Test connection before adding
+  "timeout": 30                            // Connection timeout in seconds
 }
 ```
 
@@ -44,23 +60,89 @@ This document provides a comprehensive catalog of all MCP tools available in the
 ```json
 {
   "success": true,
-  "instance_name": "production",
-  "host": "npm.example.com",
-  "connection_tested": true,
-  "is_default": true
+  "operation": "create",
+  "instance": {
+    "name": "production",
+    "host": "npm.example.com",
+    "port": 81,
+    "use_https": true,
+    "is_default": true,
+    "connection_tested": true,
+    "connection_status": "connected",
+    "persisted_to_file": true,
+    "config_file": "/Users/user/.npm-mcp/instances.yaml",
+    "description": "Production NPM server",
+    "tags": ["production", "public"]
+  }
 }
 ```
 
 **Example Usage**:
-> "Configure a new NPM instance named 'homelab' at 192.168.1.100 with username admin@local and password homelab123"
+> "Add NPM instance 'homelab' at 192.168.1.100 with username admin@local and password homelab123, and save it to my config file"
+
+> "Update the production instance to use HTTPS"
+
+> "Delete the testing instance"
 
 ---
 
-### 1.2 `npm_list_instances`
+### 1.2 `npm_get_instance`
 
-**Purpose**: List all configured NPM instances
+**Purpose**: Get detailed configuration for a specific instance
 
-**Parameters**: None
+**Parameters**:
+```json
+{
+  "instance_name": "production",           // Required: Instance name
+  "show_credentials": false                // Optional: Show masked credentials, default: false
+}
+```
+
+**Returns**:
+```json
+{
+  "name": "production",
+  "host": "npm.example.com",
+  "port": 81,
+  "use_https": true,
+  "verify_ssl": true,
+  "has_username": true,
+  "username": "admin@example.com",
+  "has_password": true,
+  "password": "***MASKED***",
+  "has_token": false,
+  "is_default": true,
+  "is_connected": true,
+  "last_connection_test": "2025-10-26T12:00:00Z",
+  "connection_status": "connected",
+  "token_cached": true,
+  "token_expires_at": "2035-10-26T12:00:00Z",
+  "description": "Production NPM server",
+  "tags": ["production", "public"],
+  "persisted_to_file": true
+}
+```
+
+**Example Usage**:
+> "Show me the configuration for the production instance"
+
+> "Get details about the homelab NPM server"
+
+---
+
+### 1.3 `npm_list_instances`
+
+**Purpose**: List all configured NPM instances with filtering
+
+**Parameters**:
+```json
+{
+  "filter_tags": ["production"],          // Optional: Filter by tags
+  "filter_connected": true,               // Optional: Only show connected instances
+  "show_credentials": false,              // Optional: Show masked credentials, default: false
+  "include_test_results": false           // Optional: Include last connection test details
+}
+```
 
 **Returns**:
 ```json
@@ -73,7 +155,9 @@ This document provides a comprehensive catalog of all MCP tools available in the
       "use_https": true,
       "is_default": true,
       "is_connected": true,
-      "last_tested": "2025-10-26T10:30:00Z"
+      "last_tested": "2025-10-26T10:30:00Z",
+      "tags": ["production", "public"],
+      "persisted_to_file": true
     },
     {
       "name": "homelab",
@@ -82,25 +166,32 @@ This document provides a comprehensive catalog of all MCP tools available in the
       "use_https": false,
       "is_default": false,
       "is_connected": true,
-      "last_tested": "2025-10-26T10:29:00Z"
+      "last_tested": "2025-10-26T10:29:00Z",
+      "tags": ["homelab", "local"],
+      "persisted_to_file": true
     }
-  ]
+  ],
+  "total": 2,
+  "connected": 2
 }
 ```
 
 **Example Usage**:
 > "Show me all configured NPM instances"
 
+> "List only connected instances with production tag"
+
 ---
 
-### 1.3 `npm_select_instance`
+### 1.4 `npm_select_instance`
 
 **Purpose**: Set the active instance for subsequent operations
 
 **Parameters**:
 ```json
 {
-  "instance_name": "staging"               // Required: Instance to select
+  "instance_name": "staging",             // Required: Instance to select
+  "test_connection": true                 // Optional: Test connection before selecting, default: true
 }
 ```
 
@@ -110,6 +201,7 @@ This document provides a comprehensive catalog of all MCP tools available in the
   "success": true,
   "selected_instance": "staging",
   "host": "npm-staging.example.com",
+  "connection_status": "connected",
   "message": "All subsequent operations will use the 'staging' instance"
 }
 ```
@@ -117,16 +209,28 @@ This document provides a comprehensive catalog of all MCP tools available in the
 **Example Usage**:
 > "Switch to the staging instance"
 
+> "Select the homelab NPM server"
+
 ---
 
-### 1.4 `npm_test_connection`
+### 1.5 `npm_update_instance_credentials`
 
-**Purpose**: Test connection and authentication to NPM instance
+**Purpose**: Rotate credentials for an instance without recreating it
 
 **Parameters**:
 ```json
 {
-  "instance_name": "production"            // Optional: Test specific instance (or current)
+  "instance_name": "production",          // Required: Instance name
+
+  // New credentials (provide username/password OR api_token):
+  "new_username": "admin@example.com",    // New username
+  "new_password": "newsecretpassword",    // New password
+  "new_api_token": "eyJhbGc...",          // Alternative: new API token
+
+  // Options:
+  "test_before_applying": true,           // Test new credentials first, default: true
+  "persist_to_file": true,                // Update config file, default: false
+  "invalidate_cached_tokens": true        // Clear old JWT tokens, default: true
 }
 ```
 
@@ -135,21 +239,111 @@ This document provides a comprehensive catalog of all MCP tools available in the
 {
   "success": true,
   "instance_name": "production",
-  "connection_status": "connected",
-  "authentication_status": "authenticated",
-  "npm_version": "2.11.3",
-  "user": {
-    "id": 1,
-    "name": "Admin User",
-    "email": "admin@example.com",
-    "is_admin": true
-  },
-  "response_time_ms": 142
+  "credentials_updated": true,
+  "test_successful": true,
+  "persisted_to_file": true,
+  "tokens_invalidated": true,
+  "message": "Credentials updated and tested successfully"
 }
 ```
 
 **Example Usage**:
-> "Test connection to the production NPM instance"
+> "Update the production instance password to 'newpass456' and save it"
+
+> "Rotate the API token for the homelab instance"
+
+---
+
+### 1.6 `npm_validate_instance_config`
+
+**Purpose**: Validate instance configuration before adding (pre-flight check)
+
+**Parameters**: Same as `npm_manage_instance` create operation
+
+**Returns**:
+```json
+{
+  "valid": true,
+  "validation_results": [
+    {
+      "check": "host_reachable",
+      "status": "passed",
+      "message": "Host npm.example.com is reachable",
+      "duration_ms": 45
+    },
+    {
+      "check": "port_accessible",
+      "status": "passed",
+      "message": "Port 81 is accessible",
+      "duration_ms": 12
+    },
+    {
+      "check": "ssl_certificate",
+      "status": "passed",
+      "message": "SSL certificate is valid",
+      "duration_ms": 78
+    },
+    {
+      "check": "authentication",
+      "status": "passed",
+      "message": "Credentials are valid",
+      "duration_ms": 342
+    },
+    {
+      "check": "api_version",
+      "status": "passed",
+      "message": "NPM API version 2.11.3 detected",
+      "duration_ms": 15
+    },
+    {
+      "check": "network_latency",
+      "status": "passed",
+      "message": "Average latency: 142ms",
+      "duration_ms": 142
+    }
+  ],
+  "warnings": [
+    "Response time is higher than recommended (>100ms)"
+  ],
+  "errors": [],
+  "total_validation_time_ms": 634
+}
+```
+
+**Example Usage**:
+> "Validate this NPM configuration before I add it: host npm.test.com, username admin@test, password test123"
+
+> "Check if I can connect to 192.168.1.50 on port 81"
+
+---
+
+### 1.7 `npm_set_default_instance`
+
+**Purpose**: Change which instance is the default
+
+**Parameters**:
+```json
+{
+  "instance_name": "homelab",             // Required: Instance to set as default
+  "persist_to_file": true                 // Optional: Update config file, default: false
+}
+```
+
+**Returns**:
+```json
+{
+  "success": true,
+  "previous_default": "production",
+  "new_default": "homelab",
+  "persisted_to_file": true,
+  "message": "Default instance changed from 'production' to 'homelab'"
+}
+```
+
+**Example Usage**:
+> "Make the homelab instance the default"
+
+> "Set production as the default NPM server and save it"
 
 ---
 

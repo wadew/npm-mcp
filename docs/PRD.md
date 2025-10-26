@@ -1,9 +1,30 @@
 # Product Requirements Document: Nginx Proxy Manager MCP Server
 
-**Version:** 1.0
-**Date:** 2025-10-26
+**Version:** 1.1
+**Date:** 2025-10-26 (Updated: 2025-10-26)
 **Author:** System Architecture Team
 **Status:** Draft
+
+## Changelog
+
+### Version 1.1 (2025-10-26)
+- **Enhanced Instance Management**: Expanded from 4 to 7 tools
+  - Added `npm_get_instance` - Get detailed instance configuration
+  - Added `npm_update_instance_credentials` - Rotate credentials
+  - Added `npm_validate_instance_config` - Pre-flight validation
+  - Added `npm_set_default_instance` - Change default instance
+  - Enhanced `npm_manage_instance` with full CRUD operations
+  - Enhanced `npm_list_instances` with filtering capabilities
+  - Added `persist_to_file` parameter for configuration persistence
+- **Tool Count**: Increased from 25 to 28 semantic tools
+- **Capability**: LLMs can now fully manage instance configurations dynamically
+
+### Version 1.0 (2025-10-26)
+- Initial PRD with complete NPM API analysis
+- 25 semantic tools across 10 categories
+- Multi-instance architecture design
+- Authentication and security strategy
+- 10-week implementation roadmap
 
 ---
 
@@ -32,6 +53,7 @@ This document outlines the requirements for building a comprehensive Model Conte
 
 - **Full API Coverage**: Implement all NPM API endpoints (proxy hosts, certificates, access lists, streams, redirections, users, etc.)
 - **Multi-Instance Support**: Enable management of multiple NPM instances with configurable credentials
+- **Dynamic Instance Management**: Full CRUD operations on instance configurations with persistent storage support
 - **LLM-Optimized Tool Design**: Group related operations into semantic tools following MCP best practices
 - **Production-Ready Security**: Implement secure authentication, credential management, and authorization flows
 - **Python-Based Implementation**: Leverage the official MCP Python SDK for robust implementation
@@ -469,26 +491,91 @@ Following MCP best practices for 2025, the tool design emphasizes:
 
 ### 7.2 Proposed Tool Structure
 
-#### 7.2.1 Instance Management Tools
+#### 7.2.1 Instance Management Tools (7 tools - Enhanced with Full CRUD)
 
-**Tool: `npm_configure_instance`**
-- **Purpose**: Register or update NPM instance configuration
-- **Parameters**: instance_name, host, port, username, password, default
-- **Returns**: Instance configuration confirmation
+**Design Note**: Instance management supports full CRUD operations via LLM, allowing dynamic configuration without manual file editing. Supports both in-memory (temporary) and persistent (saved to YAML) configurations.
 
-**Tool: `npm_list_instances`**
-- **Purpose**: List all configured NPM instances
-- **Returns**: Array of instance configurations (credentials masked)
+**Tool: `npm_manage_instance`** (Enhanced from `npm_configure_instance`)
+- **Purpose**: Full CRUD operations on NPM instance configurations
+- **Operations**: "create" | "update" | "delete" | "test"
+- **Parameters**:
+  - `operation`: string (required)
+  - `instance_name`: string (required)
+  - `host`: string (required for create)
+  - `port`: integer (1-65535, optional, default: 81)
+  - `use_https`: boolean (optional, default: false)
+  - `verify_ssl`: boolean (optional, default: true)
+  - `username`: string (required if not using api_token)
+  - `password`: string (required if not using api_token)
+  - `api_token`: string (alternative to username/password)
+  - `set_as_default`: boolean (optional, default: false)
+  - `persist_to_file`: boolean (optional, default: false) - **NEW: Save to YAML**
+  - `config_file`: string (optional, default: ~/.npm-mcp/instances.yaml)
+  - `description`: string (optional)
+  - `tags`: array of strings (optional)
+  - `test_connection`: boolean (optional, default: true for create)
+  - `timeout`: integer (optional, default: 30)
+- **Returns**: Instance configuration with connection status and persistence confirmation
+- **Example**: "Add NPM instance 'homelab' at 192.168.1.100 with admin@local/password and save to config"
+
+**Tool: `npm_get_instance`** (NEW)
+- **Purpose**: Get detailed configuration for a specific instance
+- **Parameters**:
+  - `instance_name`: string (required)
+  - `show_credentials`: boolean (optional, default: false) - Show masked credentials
+- **Returns**: Complete instance configuration with connection status, credentials (masked), token status, and persistence info
+- **Example**: "Show me the configuration for the production instance"
+
+**Tool: `npm_list_instances`** (Enhanced)
+- **Purpose**: List all configured NPM instances with filtering
+- **Parameters**:
+  - `filter_tags`: array of strings (optional) - **NEW: Filter by tags**
+  - `filter_connected`: boolean (optional) - **NEW: Only show connected instances**
+  - `show_credentials`: boolean (optional, default: false) - Show masked credentials
+  - `include_test_results`: boolean (optional, default: false) - Include last connection test
+- **Returns**: Array of instance configurations with connection status
+- **Example**: "List all connected NPM instances"
 
 **Tool: `npm_select_instance`**
 - **Purpose**: Set the active instance for subsequent operations
-- **Parameters**: instance_name
-- **Returns**: Selected instance details
+- **Parameters**:
+  - `instance_name`: string (required)
+  - `test_connection`: boolean (optional, default: true) - Test before selecting
+- **Returns**: Selected instance details with connection confirmation
+- **Example**: "Switch to the staging instance"
 
-**Tool: `npm_test_connection`**
-- **Purpose**: Test connection and authentication to NPM instance
-- **Parameters**: instance_name (optional)
-- **Returns**: Connection status, version info, user details
+**Tool: `npm_update_instance_credentials`** (NEW)
+- **Purpose**: Rotate credentials without recreating instance
+- **Parameters**:
+  - `instance_name`: string (required)
+  - `new_username`: string (optional)
+  - `new_password`: string (optional)
+  - `new_api_token`: string (optional, alternative to username/password)
+  - `test_before_applying`: boolean (optional, default: true) - Test new credentials first
+  - `persist_to_file`: boolean (optional, default: false) - Update config file
+  - `invalidate_cached_tokens`: boolean (optional, default: true) - Clear old JWT tokens
+- **Returns**: Credential update confirmation with test results
+- **Example**: "Update the production instance password to 'newpass456' and save it"
+
+**Tool: `npm_validate_instance_config`** (NEW)
+- **Purpose**: Validate instance configuration before adding (pre-flight check)
+- **Parameters**: Same as `npm_manage_instance` create operation
+- **Returns**: Validation results with detailed checks:
+  - Host reachability
+  - Port accessibility
+  - SSL certificate validation
+  - Authentication success
+  - API version detection
+  - Network latency
+- **Example**: "Validate this NPM configuration before I add it"
+
+**Tool: `npm_set_default_instance`** (NEW)
+- **Purpose**: Change which instance is the default
+- **Parameters**:
+  - `instance_name`: string (required)
+  - `persist_to_file`: boolean (optional, default: false) - Update config file
+- **Returns**: Confirmation with previous and new default instance
+- **Example**: "Make the homelab instance the default"
 
 #### 7.2.2 Proxy Host Management Tools
 
@@ -694,10 +781,10 @@ Following MCP best practices for 2025, the tool design emphasizes:
 
 ### 7.3 Tool Count Summary
 
-**Total Tools**: ~25 semantic tools (vs 50+ if following 1:1 API mapping)
+**Total Tools**: ~28 semantic tools (vs 50+ if following 1:1 API mapping)
 
 **Tool Categories**:
-- Instance Management: 4 tools
+- Instance Management: 7 tools (Enhanced with full CRUD + persistence)
 - Proxy Hosts: 3 tools
 - Certificates: 3 tools
 - Access Lists: 2 tools
@@ -707,6 +794,8 @@ Following MCP best practices for 2025, the tool design emphasizes:
 - Users: 2 tools
 - System & Reporting: 4 tools
 - Bulk Operations: 3 tools
+
+**Key Enhancement**: Instance Management expanded from 4 to 7 tools to support full CRUD operations with configuration persistence, enabling LLMs to dynamically manage NPM instance configurations without manual file editing.
 
 This design follows the MCP best practice of "grouping related tasks and designing higher-level functions" rather than creating a tool for every API endpoint.
 

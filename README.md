@@ -26,7 +26,7 @@ This MCP server provides full-featured access to Nginx Proxy Manager's API, allo
 
 ## Key Features
 
-- **Full API Coverage**: 100% of NPM endpoints supported through 25 semantic tools
+- **Full API Coverage**: 100% of NPM endpoints supported through 28 semantic tools
 - **Multi-Instance Management**: Manage unlimited NPM instances with secure credential handling
 - **Production-Ready**: JWT authentication, retry logic, connection pooling, comprehensive logging
 - **MCP Best Practices**: Following 2025 industry standards for LLM-tool integration
@@ -38,7 +38,7 @@ This MCP server provides full-featured access to Nginx Proxy Manager's API, allo
 
 ### Completed
 - ✅ Comprehensive NPM API analysis (50+ endpoints)
-- ✅ MCP tool design (25 semantic tools)
+- ✅ MCP tool design (28 semantic tools with full instance CRUD)
 - ✅ Multi-instance architecture design
 - ✅ Security and authentication strategy
 - ✅ Complete documentation suite (200+ pages)

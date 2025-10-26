@@ -5,24 +5,35 @@ This module provides JWT token-based authentication for NPM instances:
 - Token parsing and validation
 - Token expiration detection
 - In-memory token caching
+- Optional disk token caching (encrypted)
 - Multi-instance token management
 
 Usage:
     from npm_mcp.auth.manager import AuthManager
+    from npm_mcp.auth.token_cache import TokenCache
 
+    # Without disk caching (memory-only)
     auth_manager = AuthManager(config)
+    token = await auth_manager.get_valid_token("production")
+
+    # With disk caching
+    token_cache = TokenCache(cache_dir=Path.home() / ".npm-mcp" / "tokens", encryptor=encryptor)
+    auth_manager = AuthManager(config, token_cache=token_cache)
     token = await auth_manager.get_valid_token("production")
 """
 
 import base64
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import structlog
 
 from npm_mcp.config.models import Config, InstanceConfig
+
+if TYPE_CHECKING:
+    from npm_mcp.auth.token_cache import TokenCache
 
 logger = structlog.get_logger(__name__)
 
@@ -40,17 +51,52 @@ class AuthManager:
     Attributes:
         config: The complete NPM MCP configuration.
         _token_cache: In-memory cache of JWT tokens by instance name.
+        _token_cache_disk: Optional disk-based token cache for persistence.
     """
 
-    def __init__(self, config: Config) -> None:
+    def __init__(
+        self, config: Config, token_cache: "TokenCache | None" = None
+    ) -> None:
         """Initialize the authentication manager.
 
         Args:
             config: Complete NPM MCP configuration containing instances and settings.
+            token_cache: Optional TokenCache for encrypted disk-based token persistence.
+                        If None, tokens are only cached in memory.
         """
         self.config = config
         self._token_cache: dict[str, str] = {}
-        logger.info("auth_manager_initialized", num_instances=len(config.instances))
+        self._token_cache_disk = token_cache
+
+        # Load tokens from disk cache if available
+        if self._token_cache_disk is not None:
+            self._load_tokens_from_disk()
+
+        logger.info(
+            "auth_manager_initialized",
+            num_instances=len(config.instances),
+            disk_cache_enabled=token_cache is not None,
+        )
+
+    def _load_tokens_from_disk(self) -> None:
+        """Load all valid tokens from disk cache into memory.
+
+        Iterates through all configured instances and attempts to load
+        their cached tokens from disk. Only valid (non-expired) tokens
+        are loaded into memory.
+        """
+        if self._token_cache_disk is None:
+            return
+
+        for instance in self.config.instances:
+            token = self._token_cache_disk.load_token(instance.name)
+            if token is not None:
+                # Token is valid and not expired (verified by TokenCache)
+                self._token_cache[instance.name] = token
+                logger.debug(
+                    "token_loaded_from_disk_to_memory",
+                    instance_name=instance.name,
+                )
 
     def _parse_token(self, token: str) -> dict[str, Any]:
         """Parse a JWT token and extract the payload.
@@ -274,8 +320,12 @@ class AuthManager:
                 response_data = response.json()
                 token: str = response_data["token"]
 
-                # Cache token
+                # Cache token in memory
                 self._token_cache[instance_name] = token
+
+                # Cache token to disk if disk cache is enabled
+                if self._token_cache_disk is not None:
+                    self._token_cache_disk.save_token(instance_name, token)
 
                 logger.info(
                     "authentication_successful",
@@ -324,7 +374,8 @@ class AuthManager:
         """Get a valid JWT token for an instance.
 
         Returns a cached token if available and not expired, otherwise
-        authenticates and returns a new token.
+        authenticates and returns a new token. Checks both memory cache
+        and disk cache (if enabled) before authenticating.
 
         Args:
             instance_name: Name of the instance.
@@ -336,7 +387,7 @@ class AuthManager:
             ValueError: If instance not found or credentials missing.
             httpx exceptions: If authentication fails.
         """
-        # Check if we have a cached token
+        # Check if we have a cached token in memory
         if instance_name in self._token_cache:
             cached_token = self._token_cache[instance_name]
 
@@ -360,9 +411,67 @@ class AuthManager:
                 )
                 del self._token_cache[instance_name]
 
+        # Check disk cache if available
+        if self._token_cache_disk is not None:
+            disk_token = self._token_cache_disk.load_token(instance_name)
+            if disk_token is not None:
+                # Token is valid (TokenCache validates expiration)
+                # Load into memory cache
+                self._token_cache[instance_name] = disk_token
+                logger.debug(
+                    "using_disk_cached_token",
+                    instance_name=instance_name,
+                )
+                return disk_token
+
         # No valid cached token, authenticate
         logger.info(
             "no_valid_cached_token_authenticating",
             instance_name=instance_name,
         )
         return await self.authenticate(instance_name)
+
+    async def get_valid_token_with_refresh(
+        self, instance_name: str, buffer_minutes: int = 5
+    ) -> str:
+        """Get a valid JWT token with proactive refresh.
+
+        Similar to get_valid_token(), but proactively refreshes tokens that
+        are expiring soon (within buffer_minutes). This prevents token
+        expiration during long-running operations.
+
+        Args:
+            instance_name: Name of the instance.
+            buffer_minutes: Number of minutes before expiration to trigger
+                          proactive refresh. Default is 5 minutes.
+
+        Returns:
+            Valid JWT token string.
+
+        Raises:
+            ValueError: If instance not found or credentials missing.
+            httpx exceptions: If authentication fails.
+        """
+        # First, get a valid token (from cache or authenticate)
+        token = await self.get_valid_token(instance_name)
+
+        # Check if token is expiring soon
+        try:
+            if self.is_token_expiring_soon(token, buffer_minutes=buffer_minutes):
+                logger.info(
+                    "token_expiring_soon_refreshing",
+                    instance_name=instance_name,
+                    buffer_minutes=buffer_minutes,
+                )
+                # Refresh the token by re-authenticating
+                token = await self.authenticate(instance_name)
+        except ValueError:
+            # Token is invalid, get_valid_token should have handled it
+            # but just in case, re-authenticate
+            logger.warning(
+                "invalid_token_during_refresh_check",
+                instance_name=instance_name,
+            )
+            token = await self.authenticate(instance_name)
+
+        return token

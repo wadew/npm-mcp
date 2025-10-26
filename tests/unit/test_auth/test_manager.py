@@ -645,3 +645,383 @@ class TestTokenCaching:
             token = await auth_manager.get_valid_token("test-instance")
             assert token == npm_auth_response["token"]
             mock_post.assert_called_once()
+
+# ============================================================================
+# Disk Token Caching Tests
+# ============================================================================
+
+
+class TestDiskTokenCaching:
+    """Test disk token caching integration with TokenCache."""
+
+    @pytest.mark.asyncio
+    async def test_auth_manager_with_token_cache_saves_to_disk(
+        self, config_with_credentials: Config, tmp_path, valid_jwt_token: str
+    ) -> None:
+        """Test that AuthManager saves tokens to disk cache when TokenCache is provided."""
+        from pathlib import Path
+        from npm_mcp.auth.token_cache import TokenCache
+        from npm_mcp.config.encryption import CredentialEncryptor
+
+        # Create encryptor and token cache
+        temp_encryptor = CredentialEncryptor()
+        encryptor = CredentialEncryptor(key=temp_encryptor.generate_key())
+        cache_dir = tmp_path / "tokens"
+        token_cache = TokenCache(cache_dir=cache_dir, encryptor=encryptor)
+
+        # Create AuthManager with token cache
+        auth_manager = AuthManager(config_with_credentials, token_cache=token_cache)
+
+        npm_auth_response = {"token": valid_jwt_token}
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            mock_client = MockAsyncClient.return_value.__aenter__.return_value
+            mock_response = MagicMock()
+            mock_response.json.return_value = npm_auth_response
+            mock_response.raise_for_status.return_value = None
+            mock_client.post.return_value = mock_response
+
+            # Authenticate
+            token = await auth_manager.authenticate("test-instance")
+
+            # Verify token is saved to disk
+            cache_file = cache_dir / "test-instance.token"
+            assert cache_file.exists()
+
+            # Verify we can load it back
+            loaded_token = token_cache.load_token("test-instance")
+            assert loaded_token == token
+
+    @pytest.mark.asyncio
+    async def test_auth_manager_loads_from_disk_cache(
+        self, config_with_credentials: Config, tmp_path, valid_jwt_token: str
+    ) -> None:
+        """Test that AuthManager loads tokens from disk cache on startup."""
+        from pathlib import Path
+        from npm_mcp.auth.token_cache import TokenCache
+        from npm_mcp.config.encryption import CredentialEncryptor
+
+        # Create encryptor and token cache
+        temp_encryptor = CredentialEncryptor()
+        encryptor = CredentialEncryptor(key=temp_encryptor.generate_key())
+        cache_dir = tmp_path / "tokens"
+        token_cache = TokenCache(cache_dir=cache_dir, encryptor=encryptor)
+
+        # Pre-save a token to disk
+        token_cache.save_token("test-instance", valid_jwt_token)
+
+        # Create new AuthManager (simulating restart)
+        auth_manager = AuthManager(config_with_credentials, token_cache=token_cache)
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            # Should NOT make API call - token loaded from disk
+            token = await auth_manager.get_valid_token("test-instance")
+
+            assert token == valid_jwt_token
+            # Verify no HTTP call was made
+            MockAsyncClient.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_auth_manager_disk_cache_expired_token_refreshes(
+        self, config_with_credentials: Config, tmp_path, expired_jwt_token: str, valid_jwt_token: str
+    ) -> None:
+        """Test that expired tokens in disk cache trigger re-authentication."""
+        from pathlib import Path
+        from npm_mcp.auth.token_cache import TokenCache
+        from npm_mcp.config.encryption import CredentialEncryptor
+
+        # Create encryptor and token cache
+        temp_encryptor = CredentialEncryptor()
+        encryptor = CredentialEncryptor(key=temp_encryptor.generate_key())
+        cache_dir = tmp_path / "tokens"
+        token_cache = TokenCache(cache_dir=cache_dir, encryptor=encryptor)
+
+        # Pre-save an EXPIRED token to disk
+        token_cache.save_token("test-instance", expired_jwt_token)
+
+        # Create AuthManager
+        auth_manager = AuthManager(config_with_credentials, token_cache=token_cache)
+
+        npm_auth_response = {"token": valid_jwt_token}
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            mock_client = MockAsyncClient.return_value.__aenter__.return_value
+            mock_response = MagicMock()
+            mock_response.json.return_value = npm_auth_response
+            mock_response.raise_for_status.return_value = None
+            mock_client.post.return_value = mock_response
+
+            # Should authenticate because cached token is expired
+            token = await auth_manager.get_valid_token("test-instance")
+
+            assert token == valid_jwt_token
+            # Verify HTTP call was made
+            mock_client.post.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_auth_manager_without_token_cache_works(
+        self, config_with_credentials: Config, valid_jwt_token: str
+    ) -> None:
+        """Test that AuthManager works without TokenCache (memory-only caching)."""
+        # Create AuthManager WITHOUT token cache
+        auth_manager = AuthManager(config_with_credentials)
+
+        npm_auth_response = {"token": valid_jwt_token}
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            mock_client = MockAsyncClient.return_value.__aenter__.return_value
+            mock_response = MagicMock()
+            mock_response.json.return_value = npm_auth_response
+            mock_response.raise_for_status.return_value = None
+            mock_client.post.return_value = mock_response
+
+            # Authenticate
+            token = await auth_manager.authenticate("test-instance")
+            assert token == valid_jwt_token
+
+            # Token should be in memory cache
+            cached_token = await auth_manager.get_valid_token("test-instance")
+            assert cached_token == valid_jwt_token
+
+            # Only one API call should have been made
+            assert mock_client.post.call_count == 1
+
+
+# ============================================================================
+# Proactive Token Refresh Tests
+# ============================================================================
+
+
+class TestProactiveTokenRefresh:
+    """Test proactive token refresh logic."""
+
+    @pytest.mark.asyncio
+    async def test_refresh_token_when_expiring_soon(
+        self, config_with_credentials: Config, valid_jwt_token: str
+    ) -> None:
+        """Test that tokens are refreshed proactively when expiring soon."""
+        # Create a token that expires in 4 minutes (within 5 min buffer)
+        exp_timestamp = int((datetime.now(UTC) + timedelta(minutes=4)).timestamp())
+        payload = {"exp": exp_timestamp, "email": "admin@example.com"}
+        payload_json = json.dumps(payload)
+        payload_b64 = base64.urlsafe_b64encode(payload_json.encode()).decode()
+        expiring_soon_token = f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload_b64}.signature"
+
+        auth_manager = AuthManager(config_with_credentials)
+        # Put expiring-soon token in cache
+        auth_manager._token_cache["test-instance"] = expiring_soon_token
+
+        npm_auth_response = {"token": valid_jwt_token}
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            mock_client = MockAsyncClient.return_value.__aenter__.return_value
+            mock_response = MagicMock()
+            mock_response.json.return_value = npm_auth_response
+            mock_response.raise_for_status.return_value = None
+            mock_client.post.return_value = mock_response
+
+            # Request token - should trigger refresh because it's expiring soon
+            token = await auth_manager.get_valid_token_with_refresh("test-instance")
+
+            assert token == valid_jwt_token
+            # Verify new authentication was made
+            mock_client.post.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_no_refresh_when_token_not_expiring_soon(
+        self, config_with_credentials: Config
+    ) -> None:
+        """Test that tokens are NOT refreshed if not expiring soon."""
+        # Create a token that expires in 2 hours (well beyond 5 min buffer)
+        exp_timestamp = int((datetime.now(UTC) + timedelta(hours=2)).timestamp())
+        payload = {"exp": exp_timestamp, "email": "admin@example.com"}
+        payload_json = json.dumps(payload)
+        payload_b64 = base64.urlsafe_b64encode(payload_json.encode()).decode()
+        fresh_token = f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload_b64}.signature"
+
+        auth_manager = AuthManager(config_with_credentials)
+        # Put fresh token in cache
+        auth_manager._token_cache["test-instance"] = fresh_token
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            # Request token - should NOT trigger refresh
+            token = await auth_manager.get_valid_token_with_refresh("test-instance")
+
+            assert token == fresh_token
+            # Verify no HTTP call was made
+            MockAsyncClient.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_refresh_custom_buffer(
+        self, config_with_credentials: Config, valid_jwt_token: str
+    ) -> None:
+        """Test proactive refresh with custom buffer time."""
+        # Create a token that expires in 15 minutes
+        exp_timestamp = int((datetime.now(UTC) + timedelta(minutes=15)).timestamp())
+        payload = {"exp": exp_timestamp, "email": "admin@example.com"}
+        payload_json = json.dumps(payload)
+        payload_b64 = base64.urlsafe_b64encode(payload_json.encode()).decode()
+        token_15min = f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload_b64}.signature"
+
+        auth_manager = AuthManager(config_with_credentials)
+        auth_manager._token_cache["test-instance"] = token_15min
+
+        npm_auth_response = {"token": valid_jwt_token}
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            mock_client = MockAsyncClient.return_value.__aenter__.return_value
+            mock_response = MagicMock()
+            mock_response.json.return_value = npm_auth_response
+            mock_response.raise_for_status.return_value = None
+            mock_client.post.return_value = mock_response
+
+            # With 20 minute buffer, should trigger refresh
+            token = await auth_manager.get_valid_token_with_refresh(
+                "test-instance", buffer_minutes=20
+            )
+
+            assert token == valid_jwt_token
+            mock_client.post.assert_called_once()
+
+
+# ============================================================================
+# Multi-Instance Integration Tests
+# ============================================================================
+
+
+class TestMultiInstanceIntegration:
+    """Test multi-instance token management with disk caching."""
+
+    @pytest.mark.asyncio
+    async def test_multiple_instances_with_disk_cache(
+        self, tmp_path, valid_jwt_token: str
+    ) -> None:
+        """Test managing tokens for multiple instances with disk cache."""
+        from pathlib import Path
+        from npm_mcp.auth.token_cache import TokenCache
+        from npm_mcp.config.encryption import CredentialEncryptor
+
+        # Create config with multiple instances
+        instances = [
+            InstanceConfig(
+                name="production",
+                host="prod.example.com",
+                port=81,
+                username="admin",
+                password="prod_pass",
+                default=True,
+            ),
+            InstanceConfig(
+                name="staging",
+                host="staging.example.com",
+                port=81,
+                username="admin",
+                password="staging_pass",
+            ),
+            InstanceConfig(
+                name="development",
+                host="dev.example.com",
+                port=81,
+                username="admin",
+                password="dev_pass",
+            ),
+        ]
+        config = Config(instances=instances, settings=GlobalSettings())
+
+        # Create token cache
+        temp_encryptor = CredentialEncryptor()
+        encryptor = CredentialEncryptor(key=temp_encryptor.generate_key())
+        cache_dir = tmp_path / "tokens"
+        token_cache = TokenCache(cache_dir=cache_dir, encryptor=encryptor)
+
+        # Create AuthManager
+        auth_manager = AuthManager(config, token_cache=token_cache)
+
+        # Create unique tokens for each instance
+        tokens = {}
+        for instance_name in ["production", "staging", "development"]:
+            exp_timestamp = int((datetime.now(UTC) + timedelta(hours=1)).timestamp())
+            payload = {"exp": exp_timestamp, "email": f"{instance_name}@example.com"}
+            payload_json = json.dumps(payload)
+            payload_b64 = base64.urlsafe_b64encode(payload_json.encode()).decode()
+            tokens[instance_name] = (
+                f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload_b64}.{instance_name}_sig"
+            )
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            mock_client = MockAsyncClient.return_value.__aenter__.return_value
+
+            # Authenticate each instance
+            for instance_name, token in tokens.items():
+                mock_response = MagicMock()
+                mock_response.json.return_value = {"token": token}
+                mock_response.raise_for_status.return_value = None
+                mock_client.post.return_value = mock_response
+
+                result = await auth_manager.authenticate(instance_name)
+                assert result == token
+
+        # Verify all tokens are saved to disk
+        for instance_name in ["production", "staging", "development"]:
+            cache_file = cache_dir / f"{instance_name}.token"
+            assert cache_file.exists()
+
+        # Verify we can load each token independently
+        for instance_name, expected_token in tokens.items():
+            loaded_token = token_cache.load_token(instance_name)
+            assert loaded_token == expected_token
+
+    @pytest.mark.asyncio
+    async def test_concurrent_instance_authentication(
+        self, tmp_path, valid_jwt_token: str
+    ) -> None:
+        """Test concurrent authentication for multiple instances."""
+        import asyncio
+        from pathlib import Path
+        from npm_mcp.auth.token_cache import TokenCache
+        from npm_mcp.config.encryption import CredentialEncryptor
+
+        # Create config with multiple instances
+        instances = [
+            InstanceConfig(
+                name=f"instance_{i}",
+                host=f"host{i}.example.com",
+                port=81,
+                username="admin",
+                password="password",
+            )
+            for i in range(5)
+        ]
+        config = Config(instances=instances, settings=GlobalSettings())
+
+        # Create token cache
+        temp_encryptor = CredentialEncryptor()
+        encryptor = CredentialEncryptor(key=temp_encryptor.generate_key())
+        cache_dir = tmp_path / "tokens"
+        token_cache = TokenCache(cache_dir=cache_dir, encryptor=encryptor)
+
+        # Create AuthManager
+        auth_manager = AuthManager(config, token_cache=token_cache)
+
+        with patch("httpx.AsyncClient") as MockAsyncClient:
+            mock_client = MockAsyncClient.return_value.__aenter__.return_value
+            mock_response = MagicMock()
+            mock_response.json.return_value = {"token": valid_jwt_token}
+            mock_response.raise_for_status.return_value = None
+            mock_client.post.return_value = mock_response
+
+            # Authenticate all instances concurrently
+            tasks = [
+                auth_manager.authenticate(f"instance_{i}")
+                for i in range(5)
+            ]
+            results = await asyncio.gather(*tasks)
+
+            # All should succeed
+            assert len(results) == 5
+            assert all(token == valid_jwt_token for token in results)
+
+        # Verify all tokens are cached to disk
+        for i in range(5):
+            cache_file = cache_dir / f"instance_{i}.token"
+            assert cache_file.exists()

@@ -1,0 +1,217 @@
+# Nginx Proxy Manager MCP Server - Instance Configuration
+# This file defines NPM instances that the MCP server can manage
+#
+# Configuration locations (in order of precedence):
+#   1. NPM_MCP_CONFIG environment variable (path to this file)
+#   2. ~/.npm-mcp/instances.yaml
+#   3. ./instances.yaml (current directory)
+#
+# Security Best Practices:
+#   - Use environment variables for passwords (${VAR_NAME} syntax)
+#   - Store this file with restricted permissions (chmod 600)
+#   - Consider using encrypted config or system keyring for production
+#   - Never commit actual credentials to version control
+
+# =============================================================================
+# INSTANCE DEFINITIONS
+# =============================================================================
+
+instances:
+  # Production NPM Instance
+  - name: "production"
+    description: "Main production NPM server"
+    host: "npm.example.com"
+    port: 81
+    use_https: true                          # Use HTTPS for API connections
+    verify_ssl: true                         # Verify SSL certificates (set false for self-signed)
+
+    # Authentication - Option 1: Username/Password
+    username: "admin@example.com"
+    password: "${NPM_PROD_PASSWORD}"         # Reference to environment variable
+
+    # Authentication - Option 2: Pre-generated API Token (alternative to username/password)
+    # api_token: "${NPM_PROD_TOKEN}"
+
+    # Token configuration
+    token_expiry: "10y"                      # Token lifetime (1y, 10y, etc.)
+
+    # Connection settings
+    timeout: 30                              # Request timeout in seconds
+    retry_attempts: 3                        # Number of retry attempts
+    retry_delay: 1                           # Initial retry delay in seconds
+
+    # Default instance (used when no instance specified)
+    default: true
+
+    # Tags for organization
+    tags:
+      - production
+      - public
+
+  # Home Lab NPM Instance
+  - name: "homelab"
+    description: "Personal home lab NPM server"
+    host: "192.168.1.100"
+    port: 81
+    use_https: false                         # HTTP for local network
+    verify_ssl: false
+
+    username: "admin@homelab.local"
+    password: "${NPM_HOMELAB_PASSWORD}"
+
+    timeout: 15
+    default: false
+
+    tags:
+      - homelab
+      - local
+
+  # Staging Environment
+  - name: "staging"
+    description: "Staging/testing NPM server"
+    host: "npm-staging.example.com"
+    port: 81
+    use_https: true
+    verify_ssl: true
+
+    # Using pre-generated token instead of username/password
+    api_token: "${NPM_STAGING_TOKEN}"
+
+    timeout: 30
+    default: false
+
+    tags:
+      - staging
+      - testing
+
+  # Development Instance (Local Docker)
+  - name: "dev-local"
+    description: "Local development NPM in Docker"
+    host: "localhost"
+    port: 81
+    use_https: false
+    verify_ssl: false
+
+    username: "admin@example.com"
+    password: "changeme"                     # Default password (change after first login!)
+
+    timeout: 10
+    default: false
+
+    tags:
+      - development
+      - local
+
+# =============================================================================
+# GLOBAL SETTINGS
+# =============================================================================
+
+settings:
+  # Logging configuration
+  log_level: "INFO"                          # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_format: "json"                         # json, text
+  log_file: "~/.npm-mcp/logs/npm-mcp.log"    # Log file path (null to disable file logging)
+  log_max_bytes: 10485760                    # 10MB
+  log_backup_count: 5                        # Keep 5 backup log files
+
+  # Token caching
+  cache_tokens: true                         # Cache tokens to disk
+  token_cache_dir: "~/.npm-mcp/tokens"       # Token cache directory
+  token_cache_encryption: true               # Encrypt cached tokens
+
+  # Connection pooling
+  connection_pool_size: 10                   # Max connections per instance
+  connection_pool_max_idle: 300              # Max idle time in seconds
+
+  # Rate limiting (to avoid overwhelming NPM)
+  rate_limit_enabled: true
+  rate_limit_requests: 100                   # Max requests per minute per instance
+
+  # Default timeouts (can be overridden per instance)
+  default_timeout: 30
+  default_retry_attempts: 3
+  default_retry_delay: 1
+  default_retry_backoff: 2                   # Exponential backoff multiplier
+
+  # Features
+  enable_audit_logging: true                 # Log all operations to audit log
+  audit_log_path: "~/.npm-mcp/audit.log"
+  enable_metrics: false                      # Enable metrics collection (future)
+
+  # Security
+  require_https: false                       # Require HTTPS for all instances
+  allow_self_signed: true                    # Allow self-signed certificates
+
+  # MCP server settings
+  mcp_server_name: "nginx-proxy-manager"
+  mcp_server_version: "1.0.0"
+
+# =============================================================================
+# CREDENTIAL STORAGE OPTIONS
+# =============================================================================
+#
+# The MCP server supports multiple credential storage methods:
+#
+# 1. ENVIRONMENT VARIABLES (Recommended for production)
+#    - Set NPM_PROD_PASSWORD, NPM_HOMELAB_PASSWORD, etc.
+#    - Reference with ${VARIABLE_NAME} syntax
+#    - Example: export NPM_PROD_PASSWORD="mysecretpassword"
+#
+# 2. INLINE (Not recommended - for development only)
+#    - Directly specify password: "mypassword"
+#    - Make sure to chmod 600 this file!
+#
+# 3. SYSTEM KEYRING (Recommended for desktop use)
+#    - Use keyring_credential: "service_name"
+#    - Credentials stored in OS keyring (macOS Keychain, Windows Credential Manager, etc.)
+#    - Set credentials using: npm-mcp-credential-manager (future tool)
+#
+# 4. ENCRYPTED CONFIG (Recommended for shared environments)
+#    - Encrypt this entire config file with a master password
+#    - Decrypt at runtime using NPM_MCP_MASTER_KEY env variable
+#    - Use: npm-mcp-config encrypt instances.yaml
+#
+# 5. SECRETS MANAGER (Recommended for enterprise)
+#    - Integration with AWS Secrets Manager, HashiCorp Vault, etc.
+#    - Use secrets_manager_arn: "arn:aws:secretsmanager:..."
+#    - Requires additional configuration (future feature)
+#
+# =============================================================================
+
+# =============================================================================
+# ENVIRONMENT VARIABLE REFERENCE
+# =============================================================================
+#
+# Required environment variables for this configuration:
+#   - NPM_PROD_PASSWORD: Password for production instance
+#   - NPM_HOMELAB_PASSWORD: Password for homelab instance
+#   - NPM_STAGING_TOKEN: API token for staging instance
+#
+# Optional environment variables:
+#   - NPM_MCP_CONFIG: Path to this configuration file
+#   - NPM_MCP_LOG_LEVEL: Override log level (DEBUG, INFO, WARNING, ERROR)
+#   - NPM_MCP_TOKEN_CACHE_DIR: Override token cache directory
+#
+# Example .env file:
+#
+#   NPM_PROD_PASSWORD=supersecretpassword123
+#   NPM_HOMELAB_PASSWORD=homelabpass456
+#   NPM_STAGING_TOKEN=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+#   NPM_MCP_LOG_LEVEL=DEBUG
+#
+# =============================================================================
+
+# =============================================================================
+# VALIDATION
+# =============================================================================
+#
+# Validate this configuration file:
+#   npm-mcp-config validate instances.yaml
+#
+# Test connection to all instances:
+#   npm-mcp-config test-connections
+#
+# Encrypt this configuration file:
+#   npm-mcp-config encrypt instances.yaml -o instances.encrypted.yaml
+#
+# =============================================================================

@@ -8,6 +8,9 @@ from typing import Any
 
 import pytest
 
+# pytest-httpx provides httpx_mock fixture automatically when installed
+# No need to define it manually - it's provided by the plugin
+
 
 @pytest.fixture
 def sample_instance_config() -> dict[str, Any]:

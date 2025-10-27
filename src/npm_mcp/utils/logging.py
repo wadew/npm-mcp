@@ -69,6 +69,28 @@ def configure_logging(
     )
 
 
+def setup_logging(log_level: str = "INFO", json_output: bool = False) -> structlog.stdlib.BoundLogger:
+    """
+    Set up logging configuration and return a root logger.
+
+    This is a convenience function that combines configure_logging and get_logger.
+    It configures structlog for the application and returns a logger instance.
+
+    Args:
+        log_level: Log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+        json_output: If True, output logs as JSON; otherwise use console format
+
+    Returns:
+        Configured structlog BoundLogger for the root logger
+
+    Example:
+        >>> logger = setup_logging(log_level="INFO")
+        >>> logger.info("application started")
+    """
+    configure_logging(log_level=log_level, json_output=json_output)
+    return get_logger("npm_mcp")
+
+
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """
     Get a structlog logger for the given module name.

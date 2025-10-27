@@ -1,24 +1,40 @@
 """
-Entry point for the NPM MCP Server.
+Entry point for NPM MCP Server.
 
-This module provides the main entry point for running the MCP server via:
+This module provides the main() function that initializes and runs the MCP server
+with stdio transport (standard input/output for communication with LLM clients).
+
+Usage:
     python -m npm_mcp
+    OR
+    npm-mcp  (if installed via pip)
 """
 
-import sys
+from npm_mcp.server import create_mcp_server
 
 
-def main() -> int:
+def main() -> None:
     """
-    Main entry point for the NPM MCP Server.
+    Initialize and run the MCP server with stdio transport.
 
-    Returns:
-        int: Exit code (0 for success, non-zero for error)
+    This function:
+    1. Creates the FastMCP server instance
+    2. Runs the server with stdio transport for JSON-RPC communication
+    3. Handles graceful shutdown on KeyboardInterrupt
+
+    The server will run until interrupted (Ctrl+C) or terminated by the client.
     """
-    print("NPM MCP Server v0.1.0-alpha")
-    print("MCP server implementation coming in Phase 2...")
-    return 0
+    try:
+        # Create MCP server
+        server = create_mcp_server()
+
+        # Run with stdio transport (blocking call)
+        server.run(transport="stdio")
+    except KeyboardInterrupt:
+        # Graceful shutdown on Ctrl+C
+        pass
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # Run the main function (server.run() blocks until completion)
+    main()

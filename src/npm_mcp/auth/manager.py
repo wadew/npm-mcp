@@ -475,3 +475,38 @@ class AuthManager:
             token = await self.authenticate(instance_name)
 
         return token
+
+    async def cleanup(self) -> None:
+        """Clean up authentication manager resources.
+
+        Performs cleanup tasks:
+        - Flushes in-memory token cache
+        - Saves valid tokens to disk cache (if enabled)
+        - Closes any open connections
+
+        This method should be called during server shutdown to ensure
+        tokens are properly persisted.
+        """
+        logger.info("auth_manager_cleanup_started")
+
+        # Save valid tokens to disk if disk cache is enabled
+        if self._token_cache_disk is not None:
+            for instance_name, token in self._token_cache.items():
+                try:
+                    # Only save non-expired tokens
+                    if not self.is_token_expired(token):
+                        self._token_cache_disk.save_token(instance_name, token)
+                        logger.debug(
+                            "token_saved_to_disk",
+                            instance_name=instance_name,
+                        )
+                except ValueError:
+                    # Invalid token format - skip
+                    logger.warning(
+                        "invalid_token_skipped_during_cleanup",
+                        instance_name=instance_name,
+                    )
+
+        # Clear in-memory cache
+        self._token_cache.clear()
+        logger.info("auth_manager_cleanup_completed")

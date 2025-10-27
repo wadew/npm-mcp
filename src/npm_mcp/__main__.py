@@ -11,6 +11,7 @@ Usage:
 """
 
 from npm_mcp.server import create_mcp_server
+from npm_mcp.tools.instance import register_instance_tools
 
 
 def main() -> None:
@@ -19,14 +20,18 @@ def main() -> None:
 
     This function:
     1. Creates the FastMCP server instance
-    2. Runs the server with stdio transport for JSON-RPC communication
-    3. Handles graceful shutdown on KeyboardInterrupt
+    2. Registers all MCP tools
+    3. Runs the server with stdio transport for JSON-RPC communication
+    4. Handles graceful shutdown on KeyboardInterrupt
 
     The server will run until interrupted (Ctrl+C) or terminated by the client.
     """
     try:
         # Create MCP server
         server = create_mcp_server()
+
+        # Register instance management tools
+        register_instance_tools(server)
 
         # Run with stdio transport (blocking call)
         server.run(transport="stdio")

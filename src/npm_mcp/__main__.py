@@ -16,6 +16,7 @@ from npm_mcp.tools.proxy_host import register_proxy_host_tools
 from npm_mcp.tools.certificate import register_certificate_tools
 from npm_mcp.tools.access_list import register_access_list_tools
 from npm_mcp.tools.stream import register_stream_tools
+from npm_mcp.tools.redirection import register_redirection_tools
 
 
 def main() -> None:
@@ -48,6 +49,9 @@ def main() -> None:
 
         # Register stream management tools (2 tools)
         register_stream_tools(server)
+
+        # Register redirection and dead host management tools (4 tools)
+        register_redirection_tools(server)
 
         # Run with stdio transport (blocking call)
         server.run(transport="stdio")

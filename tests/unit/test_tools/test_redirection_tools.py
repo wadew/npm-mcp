@@ -11,18 +11,16 @@ Tests cover:
 - npm_manage_dead_host: Create, update, delete dead hosts
 """
 
-import pytest
-from datetime import datetime
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-from npm_mcp.tools.redirection import (
-    npm_list_redirections,
-    npm_manage_redirection,
-    npm_list_dead_hosts,
-    npm_manage_dead_host,
-)
+import pytest
 
+from npm_mcp.tools.redirection import (
+    npm_list_dead_hosts,
+    npm_list_redirections,
+    npm_manage_dead_host,
+    npm_manage_redirection,
+)
 
 # =============================================================================
 # Test Fixtures
@@ -150,7 +148,7 @@ async def test_list_redirections_multiple(mock_context, mock_server_context, sam
 
 @pytest.mark.asyncio
 async def test_list_redirections_filter_enabled_only(
-    mock_context, sample_server_context, sample_redirection_data
+    mock_context, mock_server_context, sample_redirection_data
 ):
     """Test filtering redirections by enabled status."""
     # Arrange
@@ -179,7 +177,7 @@ async def test_list_redirections_filter_enabled_only(
 
 @pytest.mark.asyncio
 async def test_list_redirections_filter_by_http_code(
-    mock_context, sample_server_context, sample_redirection_data
+    mock_context, mock_server_context, sample_redirection_data
 ):
     """Test filtering redirections by HTTP status code."""
     # Arrange
@@ -226,7 +224,7 @@ async def test_list_redirections_empty_results(mock_context, mock_server_context
 
 @pytest.mark.asyncio
 async def test_list_redirections_specific_instance(
-    mock_context, sample_server_context, sample_redirection_data
+    mock_context, mock_server_context, sample_redirection_data
 ):
     """Test listing redirections from a specific instance."""
     # Arrange
@@ -243,14 +241,14 @@ async def test_list_redirections_specific_instance(
 
     # Assert
     assert result["total"] == 1
-    mock_context.server_context.instance_manager.get_client.assert_called_once_with(
+    mock_server_context.instance_manager.get_client.assert_called_once_with(
         "production"
     )
 
 
 @pytest.mark.asyncio
 async def test_list_redirections_filter_with_ssl(
-    mock_context, sample_server_context, sample_redirection_data
+    mock_context, mock_server_context, sample_redirection_data
 ):
     """Test filtering redirections with SSL certificate."""
     # Arrange
@@ -360,7 +358,7 @@ async def test_create_redirection_with_ssl(mock_context, mock_server_context, sa
 
 @pytest.mark.asyncio
 async def test_create_redirection_preserve_scheme(
-    mock_context, sample_server_context, sample_redirection_data
+    mock_context, mock_server_context, sample_redirection_data
 ):
     """Test creating a redirection with $scheme to preserve original scheme."""
     # Arrange
@@ -393,40 +391,37 @@ async def test_create_redirection_preserve_scheme(
 @pytest.mark.asyncio
 async def test_create_redirection_missing_domain_names(mock_context, mock_server_context):
     """Test creating a redirection without domain_names (should fail)."""
-    # Act & Assert
-    with pytest.raises(Exception):
-        await npm_manage_redirection(
-            operation="create",
-            ctx=mock_context,
-            domain_names=None,
-            forward_scheme="https",
-            forward_domain_name="new.example.com",
-            forward_http_code=301,
-        )
+    # Act
+    result = await npm_manage_redirection(
+        operation="create",
+        ctx=mock_context,
+        domain_names=None,
+        forward_scheme="https",
+        forward_domain_name="new.example.com",
+        forward_http_code=301,
+    )
+
+    # Assert
+    assert result["success"] is False
+    assert "domain_names" in result["error"]
 
 
 @pytest.mark.asyncio
 async def test_create_redirection_invalid_http_code(mock_context, mock_server_context):
     """Test creating a redirection with invalid HTTP code (should fail)."""
-    # Arrange
-    mock_client = AsyncMock()
-    mock_client.post = AsyncMock(
-        side_effect=ValueError("forward_http_code must be one of {301, 302, 307, 308}")
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
+    # Act
+    result = await npm_manage_redirection(
+        operation="create",
+        ctx=mock_context,
+        domain_names=["old.example.com"],
+        forward_scheme="https",
+        forward_domain_name="new.example.com",
+        forward_http_code=200,  # Invalid redirect code
     )
 
-    # Act & Assert
-    with pytest.raises(ValueError, match="forward_http_code must be one of"):
-        await npm_manage_redirection(
-            operation="create",
-            ctx=mock_context,
-            domain_names=["old.example.com"],
-            forward_scheme="https",
-            forward_domain_name="new.example.com",
-            forward_http_code=200,  # Invalid redirect code
-        )
+    # Assert
+    assert result["success"] is False
+    assert "forward_http_code must be one of" in result["error"]
 
 
 @pytest.mark.asyncio
@@ -463,14 +458,17 @@ async def test_update_redirection(mock_context, mock_server_context, sample_redi
 @pytest.mark.asyncio
 async def test_update_redirection_missing_id(mock_context, mock_server_context):
     """Test updating a redirection without redirect_id (should fail)."""
-    # Act & Assert
-    with pytest.raises(Exception):
-        await npm_manage_redirection(
-            operation="update",
-            ctx=mock_context,
-            redirect_id=None,
-            forward_http_code=302,
-        )
+    # Act
+    result = await npm_manage_redirection(
+        operation="update",
+        ctx=mock_context,
+        redirect_id=None,
+        forward_http_code=302,
+    )
+
+    # Assert
+    assert result["success"] is False
+    assert "redirect_id is required" in result["error"]
 
 
 @pytest.mark.asyncio
@@ -500,18 +498,21 @@ async def test_delete_redirection(mock_context, mock_server_context):
 @pytest.mark.asyncio
 async def test_manage_redirection_invalid_operation(mock_context, mock_server_context):
     """Test using an invalid operation (should fail)."""
-    # Act & Assert
-    with pytest.raises(Exception):
-        await npm_manage_redirection(
-            operation="invalid_op",  # type: ignore
-            ctx=mock_context,
-            redirect_id=10,
-        )
+    # Act
+    result = await npm_manage_redirection(
+        operation="invalid_op",  # type: ignore
+        ctx=mock_context,
+        redirect_id=10,
+    )
+
+    # Assert
+    assert result["success"] is False
+    assert "Invalid operation" in result["error"]
 
 
 @pytest.mark.asyncio
 async def test_manage_redirection_specific_instance(
-    mock_context, sample_server_context, sample_redirection_data
+    mock_context, mock_server_context, sample_redirection_data
 ):
     """Test managing a redirection on a specific instance."""
     # Arrange
@@ -534,7 +535,7 @@ async def test_manage_redirection_specific_instance(
 
     # Assert
     assert result["success"] is True
-    mock_context.server_context.instance_manager.get_client.assert_called_once_with(
+    mock_server_context.instance_manager.get_client.assert_called_once_with(
         "staging"
     )
 
@@ -616,7 +617,7 @@ async def test_list_dead_hosts_multiple(mock_context, mock_server_context, sampl
 
 @pytest.mark.asyncio
 async def test_list_dead_hosts_filter_enabled_only(
-    mock_context, sample_server_context, sample_dead_host_data
+    mock_context, mock_server_context, sample_dead_host_data
 ):
     """Test filtering dead hosts by enabled status."""
     # Arrange
@@ -677,7 +678,7 @@ async def test_list_dead_hosts_specific_instance(mock_context, mock_server_conte
 
     # Assert
     assert result["total"] == 1
-    mock_context.server_context.instance_manager.get_client.assert_called_once_with(
+    mock_server_context.instance_manager.get_client.assert_called_once_with(
         "production"
     )
 
@@ -786,13 +787,16 @@ async def test_create_dead_host_wildcard_domain(mock_context, mock_server_contex
 @pytest.mark.asyncio
 async def test_create_dead_host_missing_domain_names(mock_context, mock_server_context):
     """Test creating a dead host without domain_names (should fail)."""
-    # Act & Assert
-    with pytest.raises(Exception):
-        await npm_manage_dead_host(
-            operation="create",
-            ctx=mock_context,
-            domain_names=None,
-        )
+    # Act
+    result = await npm_manage_dead_host(
+        operation="create",
+        ctx=mock_context,
+        domain_names=None,
+    )
+
+    # Assert
+    assert result["success"] is False
+    assert "domain_names" in result["error"]
 
 
 @pytest.mark.asyncio
@@ -829,14 +833,17 @@ async def test_update_dead_host(mock_context, mock_server_context, sample_dead_h
 @pytest.mark.asyncio
 async def test_update_dead_host_missing_id(mock_context, mock_server_context):
     """Test updating a dead host without host_id (should fail)."""
-    # Act & Assert
-    with pytest.raises(Exception):
-        await npm_manage_dead_host(
-            operation="update",
-            ctx=mock_context,
-            host_id=None,
-            certificate_id=5,
-        )
+    # Act
+    result = await npm_manage_dead_host(
+        operation="update",
+        ctx=mock_context,
+        host_id=None,
+        certificate_id=5,
+    )
+
+    # Assert
+    assert result["success"] is False
+    assert "host_id is required" in result["error"]
 
 
 @pytest.mark.asyncio

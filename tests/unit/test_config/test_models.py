@@ -7,7 +7,6 @@ This module tests the configuration models following TDD methodology:
 """
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 from pydantic import ValidationError

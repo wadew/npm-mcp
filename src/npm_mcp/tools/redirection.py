@@ -138,7 +138,7 @@ async def npm_list_redirections(
         raise
 
 
-async def npm_manage_redirection(  # noqa: PLR0911, PLR0912, PLR0913
+async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
     ctx: Context[Any, Any, Any],
     operation: Literal["create", "update", "delete"],
     instance_name: str | None = None,
@@ -316,7 +316,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912, PLR0913
                 "redirection": redirection,
             }
 
-        elif operation == "update":
+        if operation == "update":
             # Build request body with only provided fields
             body: dict[str, Any] = {}
 
@@ -374,7 +374,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912, PLR0913
                 "redirection": redirection,
             }
 
-        elif operation == "delete":
+        if operation == "delete":
             # Delete redirection
             await client.delete(f"/api/nginx/redirection-hosts/{redirect_id}")
 
@@ -484,7 +484,7 @@ async def npm_list_dead_hosts(
         raise
 
 
-async def npm_manage_dead_host(  # noqa: PLR0913
+async def npm_manage_dead_host(
     ctx: Context[Any, Any, Any],
     operation: Literal["create", "update", "delete"],
     instance_name: str | None = None,
@@ -622,7 +622,7 @@ async def npm_manage_dead_host(  # noqa: PLR0913
                 "dead_host": dead_host,
             }
 
-        elif operation == "update":
+        if operation == "update":
             # Build request body with only provided fields
             body: dict[str, Any] = {}
 
@@ -659,7 +659,7 @@ async def npm_manage_dead_host(  # noqa: PLR0913
                 "dead_host": dead_host,
             }
 
-        elif operation == "delete":
+        if operation == "delete":
             # Delete dead host
             await client.delete(f"/api/nginx/dead-hosts/{host_id}")
 

@@ -348,7 +348,7 @@ async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
                 "stream": stream,
             }
 
-        elif operation == "delete":  # noqa: RET505
+        elif operation == "delete":
             # Delete stream
             await client.delete(f"/api/nginx/streams/{stream_id}")
 
@@ -365,7 +365,7 @@ async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
                 "stream_id": stream_id,
             }
 
-        elif operation == "enable":  # noqa: RET505
+        elif operation == "enable":
             # Enable stream
             stream = await client.post(f"/api/nginx/streams/{stream_id}/enable")
 
@@ -382,7 +382,7 @@ async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
                 "stream": stream,
             }
 
-        elif operation == "disable":  # noqa: RET505
+        elif operation == "disable":
             # Disable stream
             stream = await client.post(f"/api/nginx/streams/{stream_id}/disable")
 

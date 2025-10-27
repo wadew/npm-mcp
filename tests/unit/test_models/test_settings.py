@@ -10,7 +10,7 @@ Tests cover:
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -33,8 +33,8 @@ class TestSettingsValidation:
         """Test creating Settings with all fields."""
         settings = Settings(
             id=1,
-            created_on=datetime.now(timezone.utc),
-            modified_on=datetime.now(timezone.utc),
+            created_on=datetime.now(UTC),
+            modified_on=datetime.now(UTC),
             default_letsencrypt_email="admin@example.com",
             default_letsencrypt_key_size=4096,
             default_http2_support=True,
@@ -211,7 +211,7 @@ class TestSettingsBusinessLogic:
 
     def test_timestamps_can_be_set(self):
         """Test that created_on and modified_on can be set."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         settings = Settings(
             created_on=now,
             modified_on=now,

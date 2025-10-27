@@ -13,10 +13,11 @@ Test Coverage:
 - Integration with InstanceManager and NPM client
 """
 
-import pytest
-from unittest.mock import AsyncMock, MagicMock
 from datetime import datetime
 from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 # Test fixtures
 

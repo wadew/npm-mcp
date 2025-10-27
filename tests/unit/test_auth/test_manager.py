@@ -659,7 +659,6 @@ class TestDiskTokenCaching:
         self, config_with_credentials: Config, tmp_path, valid_jwt_token: str
     ) -> None:
         """Test that AuthManager saves tokens to disk cache when TokenCache is provided."""
-        from pathlib import Path
         from npm_mcp.auth.token_cache import TokenCache
         from npm_mcp.config.encryption import CredentialEncryptor
 
@@ -697,7 +696,6 @@ class TestDiskTokenCaching:
         self, config_with_credentials: Config, tmp_path, valid_jwt_token: str
     ) -> None:
         """Test that AuthManager loads tokens from disk cache on startup."""
-        from pathlib import Path
         from npm_mcp.auth.token_cache import TokenCache
         from npm_mcp.config.encryption import CredentialEncryptor
 
@@ -726,7 +724,6 @@ class TestDiskTokenCaching:
         self, config_with_credentials: Config, tmp_path, expired_jwt_token: str, valid_jwt_token: str
     ) -> None:
         """Test that expired tokens in disk cache trigger re-authentication."""
-        from pathlib import Path
         from npm_mcp.auth.token_cache import TokenCache
         from npm_mcp.config.encryption import CredentialEncryptor
 
@@ -897,7 +894,6 @@ class TestMultiInstanceIntegration:
         self, tmp_path, valid_jwt_token: str
     ) -> None:
         """Test managing tokens for multiple instances with disk cache."""
-        from pathlib import Path
         from npm_mcp.auth.token_cache import TokenCache
         from npm_mcp.config.encryption import CredentialEncryptor
 
@@ -977,7 +973,7 @@ class TestMultiInstanceIntegration:
     ) -> None:
         """Test concurrent authentication for multiple instances."""
         import asyncio
-        from pathlib import Path
+
         from npm_mcp.auth.token_cache import TokenCache
         from npm_mcp.config.encryption import CredentialEncryptor
 

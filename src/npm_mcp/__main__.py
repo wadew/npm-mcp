@@ -11,12 +11,14 @@ Usage:
 """
 
 from npm_mcp.server import create_mcp_server
+from npm_mcp.tools.access_list import register_access_list_tools
+from npm_mcp.tools.certificate import register_certificate_tools
 from npm_mcp.tools.instance import register_instance_tools
 from npm_mcp.tools.proxy_host import register_proxy_host_tools
-from npm_mcp.tools.certificate import register_certificate_tools
-from npm_mcp.tools.access_list import register_access_list_tools
-from npm_mcp.tools.stream import register_stream_tools
 from npm_mcp.tools.redirection import register_redirection_tools
+from npm_mcp.tools.stream import register_stream_tools
+from npm_mcp.tools.system import register_system_tools
+from npm_mcp.tools.user import register_user_tools
 
 
 def main() -> None:
@@ -52,6 +54,12 @@ def main() -> None:
 
         # Register redirection and dead host management tools (4 tools)
         register_redirection_tools(server)
+
+        # Register user management tools (2 tools)
+        register_user_tools(server)
+
+        # Register system and reporting tools (4 tools)
+        register_system_tools(server)
 
         # Run with stdio transport (blocking call)
         server.run(transport="stdio")

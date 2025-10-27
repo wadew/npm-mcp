@@ -586,14 +586,13 @@ async def npm_manage_proxy_host(
         # ====================================================================
         # INVALID OPERATION
         # ====================================================================
-        else:
-            return {
-                "success": False,
-                "error": (
-                    f"Invalid operation '{operation}'. "
-                    "Must be one of: create, update, delete, enable, disable"
-                ),
-            }
+        return {
+            "success": False,
+            "error": (
+                f"Invalid operation '{operation}'. "
+                "Must be one of: create, update, delete, enable, disable"
+            ),
+        }
 
     except Exception as e:
         server_ctx.logger.error(

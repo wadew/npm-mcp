@@ -13,9 +13,10 @@ Test Coverage:
 - Integration with InstanceManager and NPM client
 """
 
-import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 # Test fixtures and data
 
@@ -676,8 +677,9 @@ class TestManageAccessListDelete:
 
 def test_access_list_tools_registration():
     """Test that all access list tools can be registered with FastMCP."""
-    from npm_mcp.tools.access_list import register_access_list_tools
     from unittest.mock import MagicMock
+
+    from npm_mcp.tools.access_list import register_access_list_tools
 
     # Create mock FastMCP server
     mock_server = MagicMock()

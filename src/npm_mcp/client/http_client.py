@@ -208,7 +208,7 @@ class HTTPClient:
                         )
                     raise original_exception from e
 
-                elif isinstance(
+                if isinstance(
                     original_exception,
                     (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError),
                 ):

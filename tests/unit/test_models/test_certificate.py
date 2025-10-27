@@ -10,7 +10,7 @@ Tests cover:
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -49,11 +49,11 @@ class TestCertificateValidation:
 
     def test_create_certificate_with_all_fields(self):
         """Test creating a Certificate with all fields populated."""
-        expires_on = datetime.now(timezone.utc)
+        expires_on = datetime.now(UTC)
         cert = Certificate(
             id=1,
-            created_on=datetime.now(timezone.utc),
-            modified_on=datetime.now(timezone.utc),
+            created_on=datetime.now(UTC),
+            modified_on=datetime.now(UTC),
             provider="letsencrypt",
             nice_name="Production Certificate",
             domain_names=["example.com", "www.example.com", "api.example.com"],
@@ -326,7 +326,7 @@ class TestCertificateBusinessLogic:
 
     def test_expires_on_in_future(self):
         """Test certificate with expiration in the future."""
-        future_date = datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+        future_date = datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC)
         cert = Certificate(
             provider="letsencrypt",
             nice_name="Future Expiry",
@@ -334,11 +334,11 @@ class TestCertificateBusinessLogic:
             expires_on=future_date,
         )
 
-        assert cert.expires_on > datetime.now(timezone.utc)
+        assert cert.expires_on > datetime.now(UTC)
 
     def test_timestamps_can_be_set(self):
         """Test that created_on and modified_on can be set."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         cert = Certificate(
             provider="letsencrypt",
             nice_name="Test",

@@ -10,7 +10,7 @@ Tests cover:
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -33,8 +33,8 @@ class TestDeadHostValidation:
         """Test creating a DeadHost with all fields populated."""
         dead_host = DeadHost(
             id=1,
-            created_on=datetime.now(timezone.utc),
-            modified_on=datetime.now(timezone.utc),
+            created_on=datetime.now(UTC),
+            modified_on=datetime.now(UTC),
             domain_names=["404.example.com", "notfound.example.com"],
             certificate_id=10,
             ssl_forced=True,
@@ -230,7 +230,7 @@ class TestDeadHostBusinessLogic:
 
     def test_timestamps_can_be_set(self):
         """Test that created_on and modified_on can be set."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         dead_host = DeadHost(
             domain_names=["404.example.com"],
             created_on=now,

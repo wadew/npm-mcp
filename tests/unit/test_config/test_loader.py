@@ -10,14 +10,12 @@ This module tests the configuration loader following TDD methodology:
 
 import os
 from pathlib import Path
-from typing import Any
-from unittest.mock import mock_open, patch
+from unittest.mock import patch
 
 import pytest
 import yaml
 
 from npm_mcp.config.loader import ConfigLoader, load_config
-from npm_mcp.config.models import Config, GlobalSettings, InstanceConfig
 
 
 class TestConfigLoader:

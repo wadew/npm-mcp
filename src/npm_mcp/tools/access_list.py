@@ -238,7 +238,7 @@ async def npm_manage_access_list(
 
             return {"success": True, "operation": "update", "access_list": response}
 
-        elif operation == "delete":  # noqa: RET505
+        elif operation == "delete":
             # Delete access list
             await client.delete(f"/api/nginx/access-lists/{list_id}")
             server_ctx.logger.info("access_list_deleted", list_id=list_id)

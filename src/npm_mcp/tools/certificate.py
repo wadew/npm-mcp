@@ -343,14 +343,14 @@ async def npm_manage_certificate(
 
             return {"success": True, "operation": "update", "certificate": response}
 
-        elif operation == "renew":  # noqa: RET505
+        elif operation == "renew":
             # Renew certificate
             response = await client.post(f"/api/nginx/certificates/{cert_id}/renew")
             server_ctx.logger.info("certificate_renewed", cert_id=cert_id)
 
             return {"success": True, "operation": "renew", "certificate": response}
 
-        elif operation == "delete":  # noqa: RET505
+        elif operation == "delete":
             # Delete certificate
             await client.delete(f"/api/nginx/certificates/{cert_id}")
             server_ctx.logger.info("certificate_deleted", cert_id=cert_id)

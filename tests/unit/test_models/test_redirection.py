@@ -11,7 +11,7 @@ Tests cover:
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -38,8 +38,8 @@ class TestRedirectionValidation:
         """Test creating a Redirection with all fields populated."""
         redirection = Redirection(
             id=1,
-            created_on=datetime.now(timezone.utc),
-            modified_on=datetime.now(timezone.utc),
+            created_on=datetime.now(UTC),
+            modified_on=datetime.now(UTC),
             domain_names=["old.example.com", "www.old.example.com"],
             forward_scheme="https",
             forward_domain_name="new.example.com",
@@ -385,7 +385,7 @@ class TestRedirectionBusinessLogic:
 
     def test_timestamps_can_be_set(self):
         """Test that created_on and modified_on can be set."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         redirection = Redirection(
             domain_names=["old.example.com"],
             forward_scheme="https",

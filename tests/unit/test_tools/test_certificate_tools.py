@@ -14,9 +14,10 @@ Test Coverage:
 - Integration with InstanceManager and NPM client
 """
 
-import pytest
 from datetime import datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 # Test fixtures and data
 
@@ -790,8 +791,9 @@ class TestValidateCertificate:
 
 def test_certificate_tools_registration():
     """Test that all certificate tools can be registered with FastMCP."""
-    from npm_mcp.tools.certificate import register_certificate_tools
     from unittest.mock import MagicMock
+
+    from npm_mcp.tools.certificate import register_certificate_tools
 
     # Create mock FastMCP server
     mock_server = MagicMock()

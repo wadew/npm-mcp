@@ -9,8 +9,7 @@ Tests cover:
 - Edge cases
 """
 
-import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -27,7 +26,7 @@ class TestUserValidation:
             email="admin@example.com",
             name="Admin User",
         )
-        
+
         assert user.email == "admin@example.com"
         assert user.name == "Admin User"
 
@@ -35,8 +34,8 @@ class TestUserValidation:
         """Test creating a User with all fields."""
         user = User(
             id=1,
-            created_on=datetime.now(timezone.utc),
-            modified_on=datetime.now(timezone.utc),
+            created_on=datetime.now(UTC),
+            modified_on=datetime.now(UTC),
             email="admin@example.com",
             name="Admin User",
             nickname="admin",
@@ -44,7 +43,7 @@ class TestUserValidation:
             is_disabled=False,
             roles=["admin"],
         )
-        
+
         assert user.id == 1
         assert user.is_disabled is False
         assert "admin" in user.roles
@@ -85,7 +84,7 @@ class TestUserSerialization:
             "name": "Admin",
             "roles": ["admin"],
         }
-        
+
         user = User.model_validate(api_response)
         assert user.id == 1
 
@@ -100,7 +99,7 @@ class TestUserBusinessLogic:
             name="Administrator",
             roles=["admin"],
         )
-        
+
         assert "admin" in user.roles
 
     def test_disabled_user(self):
@@ -110,5 +109,5 @@ class TestUserBusinessLogic:
             name="Disabled User",
             is_disabled=True,
         )
-        
+
         assert user.is_disabled is True

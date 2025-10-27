@@ -10,19 +10,14 @@ Tests cover:
 - Log level configuration
 """
 
-import json
-import logging
-from io import StringIO
 
-import pytest
-import structlog
 
 from npm_mcp.utils.logging import (
     CredentialRedactor,
+    bind_context,
     configure_logging,
     get_logger,
     performance_timer,
-    bind_context,
 )
 
 

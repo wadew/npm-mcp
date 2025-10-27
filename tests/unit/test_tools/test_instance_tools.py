@@ -477,7 +477,7 @@ class TestNpmValidateInstanceConfig:
             port=81,
             username="admin",
             password="testpass",
-            ctx=mock_mcp_context,
+            _ctx=mock_mcp_context,
         )
 
         assert result["valid"] is True
@@ -491,7 +491,7 @@ class TestNpmValidateInstanceConfig:
         result = await npm_validate_instance_config(
             host="npm.test.com",
             # Missing username and password
-            ctx=mock_mcp_context,
+            _ctx=mock_mcp_context,
         )
 
         assert result["valid"] is False
@@ -507,7 +507,7 @@ class TestNpmValidateInstanceConfig:
             port=81,
             username="admin",
             password="pass",
-            ctx=mock_mcp_context,
+            _ctx=mock_mcp_context,
         )
 
         # Should have validation results for various checks
@@ -772,7 +772,7 @@ class TestAdditionalEdgeCases:
         result = await npm_validate_instance_config(
             host="npm.example.com",
             port=81,
-            ctx=mock_ctx,
+            _ctx=mock_ctx,
             # No username or api_token
         )
 
@@ -796,7 +796,7 @@ class TestAdditionalEdgeCases:
             host="npm.example.com",
             username="admin",
             # Password not provided
-            ctx=mock_ctx,
+            _ctx=mock_ctx,
         )
 
         assert result["valid"] is False
@@ -814,7 +814,7 @@ class TestAdditionalEdgeCases:
             port=99999,  # Invalid port
             username="admin",
             password="pass",
-            ctx=mock_ctx,
+            _ctx=mock_ctx,
         )
 
         assert result["valid"] is False

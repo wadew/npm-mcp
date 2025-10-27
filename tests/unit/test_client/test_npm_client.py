@@ -6,7 +6,7 @@ This test module follows TDD methodology (RED phase):
 - All tests should FAIL initially until implementation (GREEN phase)
 """
 
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest

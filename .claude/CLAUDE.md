@@ -4,8 +4,8 @@
 
 **Project**: Nginx Proxy Manager MCP Server
 **PRD Location**: `./docs/PRD.md`
-**Current Phase**: Phase 1 - Foundation (Weeks 1-2)
-**Session**: 1
+**Current Phase**: Phase 2 - MCP Server & Core Tools (Weeks 3-4)
+**Session**: 13 (Last Completed)
 **Version**: 0.1.0-alpha
 **Technology Stack**: Python 3.11+, MCP SDK 1.19.0+, httpx 0.28+, Pydantic 2.12+
 
@@ -284,35 +284,47 @@ Review Agent (code review) →
 Integration Tests → User
 ```
 
-## Current Phase: Phase 1 - Foundation
+## Current Phase: Phase 2 - MCP Server & Core Tools
 
-### Phase 1 Objectives
-1. Project setup and dependency management
-2. Configuration system implementation (YAML, env vars, encryption)
-3. Authentication and JWT token management
-4. HTTP client with retry logic and connection pooling
-5. Pydantic models for all NPM objects
-6. Structured logging setup with `structlog`
+### Phase 2 Objectives
+1. Implement FastMCP server with lifespan management
+2. Create InstanceManager for multi-instance connection pooling
+3. Implement 7 instance management MCP tools
+4. Implement 3 proxy host management tools
+5. Implement 3 certificate management tools
+6. Implement 2 access list management tools
+7. Integration testing and documentation
 
-### Phase 1 Deliverables
-- [ ] Working configuration loader with validation
-- [ ] Authenticated NPM API client with token caching
-- [ ] Complete Pydantic models for all NPM resources
-- [ ] Test coverage > 80%
-- [ ] All tests passing
-- [ ] Complete phase documentation
+### Phase 2 Progress (47% Complete)
+- [x] **Sessions 11-12**: Server infrastructure and InstanceManager (COMPLETE)
+- [x] **Session 13**: Instance management tools (7 tools, 89.96% coverage) ✅
+- [ ] **Session 14**: Proxy host tools (3 tools)
+- [ ] **Session 15**: Certificate and access list tools (5 tools)
 
-### Phase 1 Success Criteria
-- Configuration can be loaded from YAML and environment variables
-- Credentials can be encrypted and securely stored
-- Authentication flow works with JWT token generation and caching
-- HTTP client successfully connects to NPM API with retry logic
-- All NPM data models are validated with Pydantic
-- Minimum 80% test coverage achieved
-- No security vulnerabilities identified
+### Phase 2 Success Criteria
+- MCP server starts and initializes Phase 1 components successfully
+- All 15 core tools registered and functional
+- Multi-instance support working (instance selection, per-tool instance)
+- Test coverage >= 70% overall, >= 80% for critical modules
+- Integration tests with mock NPM API passing
+- Documentation complete for all tools
 
-### Phase 1 Implementation Checklist
-See `.claude/phases/phase_1.md` for detailed checklist
+### Phase 2 Implementation Checklist
+See `.claude/phases/phase_2.md` for detailed checklist
+
+## Previous Phase: Phase 1 - Foundation ✅ COMPLETE
+
+### Phase 1 Achievements
+- ✅ Configuration system (YAML, env vars, encryption) - 96.05% coverage
+- ✅ Authentication manager with JWT token caching - 82.93% coverage
+- ✅ HTTP client with retry logic - 71.52% coverage
+- ✅ NPM client with auth injection - 75.74% coverage
+- ✅ All Pydantic models for NPM resources - 90%+ coverage
+- ✅ InstanceManager for connection pooling - 93.25% coverage
+- ✅ Structured logging with structlog - 96.49% coverage
+- ✅ Overall coverage: 88.32% (exceeded 80% target)
+
+See `.claude/phases/phase_1.md` for complete Phase 1 details
 
 ## Project Structure
 

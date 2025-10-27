@@ -12,6 +12,9 @@ Usage:
 
 from npm_mcp.server import create_mcp_server
 from npm_mcp.tools.instance import register_instance_tools
+from npm_mcp.tools.proxy_host import register_proxy_host_tools
+from npm_mcp.tools.certificate import register_certificate_tools
+from npm_mcp.tools.access_list import register_access_list_tools
 
 
 def main() -> None:
@@ -30,8 +33,17 @@ def main() -> None:
         # Create MCP server
         server = create_mcp_server()
 
-        # Register instance management tools
+        # Register instance management tools (7 tools)
         register_instance_tools(server)
+
+        # Register proxy host management tools (3 tools)
+        register_proxy_host_tools(server)
+
+        # Register certificate management tools (3 tools)
+        register_certificate_tools(server)
+
+        # Register access list management tools (2 tools)
+        register_access_list_tools(server)
 
         # Run with stdio transport (blocking call)
         server.run(transport="stdio")

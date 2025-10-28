@@ -2,7 +2,9 @@
 
 This document provides a comprehensive catalog of all MCP tools available in the Nginx Proxy Manager MCP server.
 
-**Total Tools**: 28 semantic tools grouped into 10 categories
+**Total Tools**: 28 semantic tools grouped into 10 categories (100% PRD specification)
+
+**Phase 4 Complete**: Includes unified `npm_bulk_operations` tool with 5 operations
 
 ---
 
@@ -1244,178 +1246,450 @@ This document provides a comprehensive catalog of all MCP tools available in the
 
 ---
 
-## 9. Bulk Operations (3 tools)
+## 9. Bulk Operations (1 unified tool)
 
-### 9.1 `npm_bulk_update_certificates`
+**Note**: All bulk operations are handled by a single unified tool `npm_bulk_operations` with an operation parameter. This design follows MCP best practices for semantic grouping and reduces LLM context overhead.
 
-**Purpose**: Update or renew multiple certificates
+### 9.1 `npm_bulk_operations`
+
+**Purpose**: Unified tool for performing batch operations across multiple NPM resources efficiently
+
+**Key Features**:
+- **5 Operations**: Certificate renewal, host toggling, resource deletion, configuration export/import
+- **Concurrent Processing**: Process up to 50 items simultaneously with configurable batch_size
+- **Error Resilience**: Continue processing on errors with detailed per-item results
+- **Dry-Run Mode**: Preview changes without executing for all operations
+- **Advanced Filtering**: Select resources using domain patterns, expiration windows, enabled status
+- **Multiple Formats**: Export/import supports JSON and YAML
+
+---
+
+#### Operation 1: `renew_certificates`
+
+**Purpose**: Renew multiple Let's Encrypt certificates concurrently
 
 **Parameters**:
 ```json
 {
+  "operation": "renew_certificates",
   "instance_name": "production",           // Optional: Target instance
-  "operation": "renew",                    // renew|delete
 
-  // Option 1: Specific certificates
-  "cert_ids": [5, 6, 7],
+  // Resource Selection (choose one):
+  "resource_ids": [5, 6, 7],              // Specific certificate IDs
+  "filters": {
+    "expiring_within_days": 30            // Auto-select expiring certs
+  },
 
-  // Option 2: Auto-select expiring certificates
-  "renew_expiring": true,                  // Renew certs expiring < 30 days
-  "days_threshold": 30
+  // Processing Options:
+  "batch_size": 10,                       // Concurrent renewals (1-50)
+  "dry_run": false,                       // Preview without executing
+  "continue_on_error": true               // Continue if some fail
 }
 ```
 
 **Returns**:
 ```json
 {
-  "success": true,
-  "operation": "renew",
+  "operation": "renew_certificates",
+  "status": "completed",
+  "total_items": 15,
+  "successful": 13,
+  "failed": 2,
+  "dry_run": false,
   "results": [
     {
-      "cert_id": 5,
+      "resource_id": 5,
+      "resource_type": "certificate",
+      "action": "renew",
       "status": "success",
-      "message": "Certificate renewed successfully",
-      "new_expiry": "2026-10-26T00:00:00Z"
+      "details": {
+        "domain_names": ["example.com"],
+        "expires_on": "2026-01-15T00:00:00Z"
+      }
     },
     {
-      "cert_id": 6,
-      "status": "success",
-      "message": "Certificate renewed successfully",
-      "new_expiry": "2026-10-26T00:00:00Z"
+      "resource_id": 6,
+      "resource_type": "certificate",
+      "action": "renew",
+      "status": "error",
+      "error": "DNS validation failed for *.example.com"
     }
   ],
-  "success_count": 2,
-  "failure_count": 0
+  "duration_seconds": 45.3,
+  "instance_name": "production"
 }
 ```
 
 **Example Usage**:
 > "Renew all certificates expiring in the next 30 days"
 
-> "Delete certificates 5, 6, and 7"
+> "Do a dry run to see which certificates would be renewed"
+
+> "Renew certificates 5, 6, and 7 concurrently"
 
 ---
 
-### 9.2 `npm_bulk_toggle_hosts`
+#### Operation 2: `toggle_hosts`
 
-**Purpose**: Enable or disable multiple proxy hosts
+**Purpose**: Enable or disable multiple proxy hosts in bulk
 
 **Parameters**:
 ```json
 {
-  "instance_name": "production",           // Optional: Target instance
+  "operation": "toggle_hosts",
+  "instance_name": "production",
   "action": "disable",                     // enable|disable
 
-  // Option 1: Specific hosts
-  "host_ids": [42, 43, 44],
+  // Resource Selection (choose one):
+  "resource_ids": [42, 43, 44],           // Specific host IDs
+  "filters": {
+    "domain_pattern": "staging",          // Substring match
+    "enabled_only": true                  // Only enabled hosts
+  },
 
-  // Option 2: Pattern matching
-  "domain_pattern": "*.staging.example.com"
+  // Processing Options:
+  "batch_size": 20,
+  "dry_run": false,
+  "continue_on_error": true
 }
 ```
 
 **Returns**:
 ```json
 {
-  "success": true,
-  "action": "disable",
+  "operation": "toggle_hosts",
+  "status": "completed",
+  "total_items": 25,
+  "successful": 25,
+  "failed": 0,
   "results": [
     {
-      "host_id": 42,
-      "domain_names": ["api.example.com"],
+      "resource_id": 42,
+      "resource_type": "proxy_host",
+      "action": "disable",
       "status": "success",
-      "message": "Host disabled"
-    },
-    {
-      "host_id": 43,
-      "domain_names": ["web.example.com"],
-      "status": "success",
-      "message": "Host disabled"
+      "details": {
+        "domain_names": ["api.staging.example.com"],
+        "previous_state": "enabled",
+        "new_state": "disabled"
+      }
     }
   ],
-  "success_count": 2,
-  "failure_count": 0
+  "duration_seconds": 8.2
 }
 ```
 
 **Example Usage**:
-> "Disable proxy hosts 42, 43, and 44"
+> "Disable all staging hosts"
 
-> "Enable all hosts matching *.staging.example.com"
+> "Enable all hosts matching pattern 'api'"
+
+> "Disable proxy hosts 42, 43, and 44"
 
 ---
 
-### 9.3 `npm_export_configuration`
+#### Operation 3: `delete_resources`
 
-**Purpose**: Export entire NPM configuration for backup
+**Purpose**: Bulk delete resources with validation
 
 **Parameters**:
 ```json
 {
-  "instance_name": "production",           // Optional: Target instance
-  "include": ["proxy_hosts", "certificates", "access_lists", "streams", "users", "settings"],
-  "format": "json",                        // json|yaml
-  "include_credentials": false             // Include user passwords (not recommended)
+  "operation": "delete_resources",
+  "instance_name": "production",
+  "resource_type": "proxy_hosts",          // proxy_hosts|certificates|access_lists|streams|redirections|dead_hosts|users
+
+  // Resource Selection:
+  "resource_ids": [100, 101, 102],
+
+  // Processing Options:
+  "batch_size": 10,
+  "dry_run": true,                        // RECOMMENDED for delete
+  "continue_on_error": true
 }
 ```
 
 **Returns**:
 ```json
 {
-  "success": true,
-  "export_timestamp": "2025-10-26T10:30:00Z",
+  "operation": "delete_resources",
+  "status": "completed",
+  "total_items": 3,
+  "successful": 2,
+  "failed": 1,
+  "dry_run": true,
+  "results": [
+    {
+      "resource_id": 100,
+      "resource_type": "proxy_host",
+      "action": "delete",
+      "status": "success",
+      "details": {
+        "domain_names": ["old.example.com"]
+      }
+    },
+    {
+      "resource_id": 101,
+      "resource_type": "proxy_host",
+      "action": "delete",
+      "status": "error",
+      "error": "Resource not found"
+    }
+  ],
+  "duration_seconds": 2.1
+}
+```
+
+**Example Usage**:
+> "Delete old proxy hosts 100, 101, and 102 (do a dry run first)"
+
+> "Delete certificates 5, 6, 7"
+
+> "Delete all unused access lists"
+
+---
+
+#### Operation 4: `export_config`
+
+**Purpose**: Export NPM configuration for backup or migration
+
+**Parameters**:
+```json
+{
+  "operation": "export_config",
   "instance_name": "production",
-  "configuration": {
+
+  // Resource Selection:
+  "resource_type": "all",                  // all|proxy_hosts|certificates|access_lists|streams|redirections|dead_hosts|users
+  "resource_ids": null,                    // Optional: specific IDs only
+
+  // Export Options:
+  "export_format": "json",                 // json|yaml
+
+  // Processing Options:
+  "dry_run": false,
+  "continue_on_error": true
+}
+```
+
+**Returns**:
+```json
+{
+  "operation": "export_config",
+  "status": "completed",
+  "total_items": 127,
+  "successful": 127,
+  "failed": 0,
+  "results": [
+    {
+      "resource_type": "export_metadata",
+      "status": "success",
+      "details": {
+        "version": "1.0",
+        "exported_at": "2025-10-28T12:00:00Z",
+        "instance_name": "production",
+        "format": "json"
+      }
+    },
+    {
+      "resource_type": "proxy_hosts",
+      "status": "success",
+      "details": {
+        "count": 45,
+        "data": [...]
+      }
+    },
+    {
+      "resource_type": "certificates",
+      "status": "success",
+      "details": {
+        "count": 12,
+        "data": [...]
+      }
+    }
+  ],
+  "duration_seconds": 3.8
+}
+```
+
+**Export Format** (JSON example):
+```json
+{
+  "version": "1.0",
+  "exported_at": "2025-10-28T12:00:00Z",
+  "instance_name": "production",
+  "resources": {
     "proxy_hosts": [...],
     "certificates": [...],
     "access_lists": [...],
     "streams": [...],
-    "users": [...],
-    "settings": {...}
+    "redirections": [...],
+    "dead_hosts": [...],
+    "users": [...]
   }
 }
 ```
 
 **Example Usage**:
-> "Export the complete configuration for backup"
+> "Export all resources to JSON for backup"
+
+> "Export only proxy hosts and certificates to YAML"
+
+> "Export configuration for migration to new instance"
 
 ---
 
-### 9.4 `npm_import_configuration`
+#### Operation 5: `import_config`
 
-**Purpose**: Import configuration from backup
+**Purpose**: Import configuration from backup or migrate from another instance
 
 **Parameters**:
 ```json
 {
-  "instance_name": "production",           // Optional: Target instance
-  "configuration": {
-    "proxy_hosts": [...],
-    "certificates": [...],
-    "access_lists": [...]
-  },
-  "mode": "merge",                         // merge|replace
-  "dry_run": true                          // Preview changes without applying
+  "operation": "import_config",
+  "instance_name": "staging",
+
+  // Import Data (choose format):
+  "import_data": {/* config object */},   // Dict format
+  "import_data": "{...}",                 // JSON string
+  "import_data": "version: 1.0\n...",     // YAML string
+
+  // Import Strategy:
+  "import_strategy": "merge",             // merge|replace
+
+  // Processing Options:
+  "batch_size": 10,
+  "dry_run": true,                        // RECOMMENDED before actual import
+  "continue_on_error": true
 }
 ```
+
+**Import Strategies**:
+- **merge** (default): Add new resources, update existing ones. Safe, non-destructive.
+- **replace**: Delete all existing resources, then import. Use for full restore or instance cloning.
 
 **Returns**:
 ```json
 {
-  "success": true,
-  "mode": "merge",
+  "operation": "import_config",
+  "status": "completed",
+  "total_items": 57,
+  "successful": 55,
+  "failed": 2,
   "dry_run": true,
-  "preview": {
-    "proxy_hosts_to_create": 5,
-    "certificates_to_create": 2,
-    "access_lists_to_update": 1,
-    "conflicts": []
-  }
+  "results": [
+    {
+      "resource_type": "proxy_host",
+      "action": "create",
+      "status": "success",
+      "details": {
+        "domain_names": ["new.example.com"]
+      }
+    },
+    {
+      "resource_type": "certificate",
+      "action": "create",
+      "status": "error",
+      "error": "Certificate already exists for domain"
+    }
+  ],
+  "duration_seconds": 15.3
 }
 ```
 
 **Example Usage**:
-> "Import configuration from backup in merge mode with a dry run first"
+> "Import configuration from backup.json using merge strategy (dry run first)"
+
+> "Import and replace all configuration from production to staging"
+
+> "Import only proxy hosts from exported config"
+
+---
+
+### Bulk Operations: Advanced Features
+
+#### Concurrent Processing
+
+All bulk operations support concurrent execution with configurable batch size:
+```json
+{
+  "batch_size": 10    // Process 10 items simultaneously (default)
+}
+```
+
+**Recommendations**:
+- Small instances: batch_size=5-10
+- Medium instances: batch_size=10-20
+- Large instances: batch_size=20-50
+- Maximum: 50 (API rate limit protection)
+
+#### Error Resilience
+
+By default, bulk operations continue processing even if individual items fail:
+```json
+{
+  "continue_on_error": true  // Default: true
+}
+```
+
+**Behavior**:
+- Each item result is tracked independently
+- Failures don't stop processing
+- Detailed error messages for each failure
+- Summary includes success_count and failure_count
+
+Set to `false` for fail-fast behavior (stop on first error).
+
+#### Dry-Run Mode
+
+Preview changes before executing (available for all operations):
+```json
+{
+  "dry_run": true  // Default: false
+}
+```
+
+**Behavior**:
+- Validates all parameters and resources
+- Checks current state of resources
+- Returns preview of changes
+- Does NOT execute mutations
+- Recommended for delete and replace operations
+
+#### Advanced Filtering
+
+Select resources using query filters instead of explicit IDs:
+
+**Certificate Expiration Filter**:
+```json
+{
+  "operation": "renew_certificates",
+  "filters": {
+    "expiring_within_days": 30  // Certs expiring in < 30 days
+  }
+}
+```
+
+**Domain Pattern Filter** (substring match):
+```json
+{
+  "operation": "toggle_hosts",
+  "filters": {
+    "domain_pattern": "staging"  // Matches "*.staging.*", "staging.*", etc.
+  }
+}
+```
+
+**Enabled Status Filter**:
+```json
+{
+  "operation": "toggle_hosts",
+  "action": "disable",
+  "filters": {
+    "enabled_only": true  // Only select currently enabled hosts
+  }
+}
+```
 
 ---
 

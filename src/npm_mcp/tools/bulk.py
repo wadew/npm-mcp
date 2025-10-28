@@ -1,0 +1,1373 @@
+"""
+Bulk operation MCP tools for Nginx Proxy Manager.
+
+This module provides bulk operations for managing multiple NPM resources efficiently:
+- renew_certificates: Bulk renewal of SSL/TLS certificates
+- toggle_hosts: Bulk enable/disable proxy hosts
+- delete_resources: Bulk deletion of resources with filters
+- export_config: Export NPM configuration to JSON/YAML
+- import_config: Import NPM configuration from JSON/YAML
+
+All tools support:
+- Concurrent batch processing with configurable batch sizes
+- Dry-run mode for previewing changes
+- Error resilience (continue on error)
+- Detailed per-item result tracking
+"""
+
+import json
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import yaml
+from mcp.server.fastmcp import Context
+
+from npm_mcp.models.bulk import (
+    BulkOperationItemResult,
+    ItemStatus,
+    OperationType,
+    ResourceType,
+)
+from npm_mcp.utils.batch import BatchProcessor, BatchProcessorConfig
+
+
+def get_server_context(ctx: Context) -> Any:
+    """
+    Extract ServerContext from MCP Context.
+
+    Args:
+        ctx: MCP Context object
+
+    Returns:
+        ServerContext with config, instance_manager, auth_manager, logger
+    """
+    return ctx.request_context.lifespan_context
+
+
+async def renew_certificates(
+    ctx: Context,
+    cert_ids: list[int] | None = None,
+    expiring_within_days: int | None = None,
+    instance_name: str | None = None,
+    dry_run: bool = False,
+    batch_size: int = 10,
+    continue_on_error: bool = True,
+) -> dict[str, Any]:
+    """
+    Bulk renew SSL/TLS certificates.
+
+    Renews multiple certificates concurrently with support for filtering,
+    dry-run mode, and error resilience.
+
+    Args:
+        ctx: MCP context (auto-injected)
+        cert_ids: List of certificate IDs to renew (optional)
+        expiring_within_days: Renew certificates expiring within N days (optional)
+        instance_name: Target instance name (optional, uses active instance)
+        dry_run: Preview changes without executing (default: False)
+        batch_size: Number of certificates to process concurrently (1-50, default: 10)
+        continue_on_error: Continue processing on errors (default: True)
+
+    Returns:
+        Dictionary with:
+        - success: bool - Tool execution success
+        - operation: str - Operation type
+        - result: dict - BulkOperationResult with detailed per-item results
+        - error: str - Error message (if tool execution fails)
+
+    Example:
+        >>> # Renew specific certificates
+        >>> result = await renew_certificates(ctx, cert_ids=[1, 2, 3])
+
+        >>> # Renew certificates expiring within 30 days
+        >>> result = await renew_certificates(ctx, expiring_within_days=30)
+
+        >>> # Dry-run to preview changes
+        >>> result = await renew_certificates(ctx, cert_ids=[1, 2], dry_run=True)
+    """
+    server_ctx = get_server_context(ctx)
+    server_ctx.logger.info(
+        "tool_operation",
+        tool="renew_certificates",
+        instance=instance_name or "active",
+        cert_ids=cert_ids,
+        expiring_within_days=expiring_within_days,
+        dry_run=dry_run,
+    )
+
+    try:
+        # Validate parameters (None means not provided, [] is valid empty list)
+        if cert_ids is None and expiring_within_days is None:
+            return {
+                "success": False,
+                "error": "Either cert_ids or expiring_within_days must be provided",
+            }
+
+        # Get NPM client for the instance
+        client = await server_ctx.instance_manager.get_client(instance_name)
+
+        # Determine which certificates to renew
+        target_cert_ids: list[int] = []
+
+        if cert_ids:
+            # Use explicit cert_ids
+            target_cert_ids = cert_ids
+        elif expiring_within_days:
+            # Fetch all certificates and filter by expiration
+            certificates = await client.get("/api/nginx/certificates")
+
+            # Filter certificates expiring within the threshold
+            threshold_date = datetime.now(UTC) + timedelta(days=expiring_within_days)
+            for cert in certificates:
+                expires_on_str = cert.get("expires_on")
+                if expires_on_str:
+                    try:
+                        # Parse ISO format and ensure timezone awareness
+                        expires_on = datetime.fromisoformat(
+                            expires_on_str.replace("Z", "+00:00")
+                        )
+                        # Make naive datetimes timezone-aware (assume UTC)
+                        if expires_on.tzinfo is None:
+                            expires_on = expires_on.replace(tzinfo=UTC)
+
+                        # Check if expiring within threshold
+                        if expires_on < threshold_date:
+                            target_cert_ids.append(cert["id"])
+                    except (ValueError, AttributeError, TypeError, KeyError):
+                        # Skip certificates with invalid/missing expiration dates
+                        continue
+
+        # Create items list for BatchProcessor
+        items = [{"id": cert_id} for cert_id in target_cert_ids]
+
+        # Configure batch processor
+        config = BatchProcessorConfig(
+            batch_size=batch_size,
+            continue_on_error=continue_on_error,
+            dry_run=dry_run,
+        )
+        processor = BatchProcessor(config=config)
+
+        # Define process function for individual certificate renewal
+        async def process_cert_renewal(item: dict[str, Any]) -> BulkOperationItemResult:
+            """Process a single certificate renewal."""
+            cert_id = item["id"]
+
+            try:
+                # Call NPM API to renew certificate
+                renewed_cert = await client.post(f"/api/nginx/certificates/{cert_id}/renew")
+
+                # Create success result
+                return BulkOperationItemResult(
+                    resource_id=cert_id,
+                    resource_type=ResourceType.CERTIFICATES,
+                    action="renew",
+                    status=ItemStatus.SUCCESS,
+                    details={"expires_on": renewed_cert.get("expires_on")},
+                )
+            except Exception as e:
+                # Create error result
+                return BulkOperationItemResult(
+                    resource_id=cert_id,
+                    resource_type=ResourceType.CERTIFICATES,
+                    action="renew",
+                    status=ItemStatus.ERROR,
+                    error=str(e),
+                )
+
+        # Process batch
+        bulk_result = await processor.process_batch(
+            items=items,
+            process_fn=process_cert_renewal,
+            operation_type=OperationType.RENEW_CERTIFICATES,
+            instance_name=instance_name,
+        )
+
+        # Convert BulkOperationResult to dict for JSON serialization
+        result_dict = bulk_result.model_dump()
+
+        server_ctx.logger.info(
+            "bulk_operation_complete",
+            tool="renew_certificates",
+            total=result_dict["total_items"],
+            successful=result_dict["successful"],
+            failed=result_dict["failed"],
+            duration=result_dict["duration_seconds"],
+        )
+
+        return {
+            "success": True,
+            "operation": OperationType.RENEW_CERTIFICATES.value,
+            "result": result_dict,
+        }
+
+    except Exception as e:
+        server_ctx.logger.error(
+            "tool_error",
+            tool="renew_certificates",
+            error=str(e),
+        )
+        return {"success": False, "error": str(e)}
+
+
+async def toggle_hosts(
+    ctx: Context,
+    action: str,
+    host_ids: list[int] | None = None,
+    domain_pattern: str | None = None,
+    enabled_only: bool | None = None,
+    instance_name: str | None = None,
+    dry_run: bool = False,
+    batch_size: int = 10,
+    continue_on_error: bool = True,
+) -> dict[str, Any]:
+    """
+    Bulk enable or disable proxy hosts.
+
+    Enables or disables multiple proxy hosts concurrently with support for filtering,
+    dry-run mode, and error resilience.
+
+    Args:
+        ctx: MCP context (auto-injected)
+        action: Action to perform (enable|disable)
+        host_ids: List of proxy host IDs to toggle (optional)
+        domain_pattern: Filter by domain pattern (substring match) (optional)
+        enabled_only: Only toggle enabled hosts (optional)
+        instance_name: Target instance name (optional, uses active instance)
+        dry_run: Preview changes without executing (default: False)
+        batch_size: Number of hosts to process concurrently (1-50, default: 10)
+        continue_on_error: Continue processing on errors (default: True)
+
+    Returns:
+        Dictionary with:
+        - success: bool - Tool execution success
+        - operation: str - Operation type
+        - result: dict - BulkOperationResult with detailed per-item results
+        - error: str - Error message (if tool execution fails)
+
+    Example:
+        >>> # Enable specific hosts
+        >>> result = await toggle_hosts(ctx, action="enable", host_ids=[1, 2, 3])
+
+        >>> # Disable all hosts matching "staging"
+        >>> result = await toggle_hosts(ctx, action="disable", domain_pattern="staging")
+
+        >>> # Dry-run to preview changes
+        >>> result = await toggle_hosts(ctx, action="enable", host_ids=[1, 2], dry_run=True)
+    """
+    server_ctx = get_server_context(ctx)
+    server_ctx.logger.info(
+        "tool_operation",
+        tool="toggle_hosts",
+        instance=instance_name or "active",
+        action=action,
+        host_ids=host_ids,
+        domain_pattern=domain_pattern,
+        enabled_only=enabled_only,
+        dry_run=dry_run,
+    )
+
+    try:
+        # Validate action
+        if action not in ["enable", "disable"]:
+            return {
+                "success": False,
+                "error": "action must be either enable or disable",
+            }
+
+        # Validate parameters (None means not provided, [] is valid empty list)
+        if host_ids is None and domain_pattern is None and enabled_only is None:
+            return {
+                "success": False,
+                "error": "Either host_ids or filter (domain_pattern, enabled_only) must be provided",
+            }
+
+        # Get NPM client for the instance
+        client = await server_ctx.instance_manager.get_client(instance_name)
+
+        # Determine which hosts to toggle
+        target_host_ids: list[int] = []
+
+        if host_ids is not None:
+            # Use explicit host_ids
+            target_host_ids = host_ids
+        else:
+            # Fetch all proxy hosts and filter
+            hosts = await client.get("/api/nginx/proxy-hosts")
+
+            # Apply filters
+            for host in hosts:
+                # Filter by domain pattern
+                if domain_pattern:
+                    domain_names = host.get("domain_names", [])
+                    if not any(domain_pattern in domain for domain in domain_names):
+                        continue
+
+                # Filter by enabled_only
+                if enabled_only is not None:
+                    if enabled_only and not host.get("enabled", False):
+                        continue
+                    if not enabled_only and host.get("enabled", False):
+                        continue
+
+                # Host passed all filters
+                target_host_ids.append(host["id"])
+
+        # Create items list for BatchProcessor
+        items = [{"id": host_id} for host_id in target_host_ids]
+
+        # Configure batch processor
+        config = BatchProcessorConfig(
+            batch_size=batch_size,
+            continue_on_error=continue_on_error,
+            dry_run=dry_run,
+        )
+        processor = BatchProcessor(config=config)
+
+        # Define process function for individual host toggle
+        async def process_host_toggle(item: dict[str, Any]) -> BulkOperationItemResult:
+            """Process a single host toggle."""
+            host_id = item["id"]
+
+            try:
+                # Prepare update data
+                enabled_value = action == "enable"
+                data = {"enabled": enabled_value}
+
+                # Call NPM API to update host
+                updated_host = await client.put(
+                    f"/api/nginx/proxy-hosts/{host_id}",
+                    json=data,
+                )
+
+                # Create success result
+                return BulkOperationItemResult(
+                    resource_id=host_id,
+                    resource_type=ResourceType.PROXY_HOSTS,
+                    action=action,
+                    status=ItemStatus.SUCCESS,
+                    details={"enabled": updated_host.get("enabled")},
+                )
+            except Exception as e:
+                # Create error result
+                return BulkOperationItemResult(
+                    resource_id=host_id,
+                    resource_type=ResourceType.PROXY_HOSTS,
+                    action=action,
+                    status=ItemStatus.ERROR,
+                    error=str(e),
+                )
+
+        # Process batch
+        bulk_result = await processor.process_batch(
+            items=items,
+            process_fn=process_host_toggle,
+            operation_type=OperationType.TOGGLE_HOSTS,
+            instance_name=instance_name,
+        )
+
+        # Convert BulkOperationResult to dict for JSON serialization
+        result_dict = bulk_result.model_dump()
+
+        server_ctx.logger.info(
+            "bulk_operation_complete",
+            tool="toggle_hosts",
+            action=action,
+            total=result_dict["total_items"],
+            successful=result_dict["successful"],
+            failed=result_dict["failed"],
+            duration=result_dict["duration_seconds"],
+        )
+
+        return {
+            "success": True,
+            "operation": OperationType.TOGGLE_HOSTS.value,
+            "result": result_dict,
+        }
+
+    except Exception as e:
+        server_ctx.logger.error(
+            "tool_error",
+            tool="toggle_hosts",
+            error=str(e),
+        )
+        return {"success": False, "error": str(e)}
+
+
+async def delete_resources(
+    ctx: Context,
+    resource_type: ResourceType,
+    resource_ids: list[int] | None = None,
+    domain_pattern: str | None = None,
+    instance_name: str | None = None,
+    dry_run: bool = False,
+    batch_size: int = 10,
+    continue_on_error: bool = True,
+) -> dict[str, Any]:
+    """
+    Bulk delete resources (proxy hosts, certificates, etc.).
+
+    Deletes multiple resources concurrently with support for filtering,
+    dry-run mode, and error resilience.
+
+    Args:
+        ctx: MCP context (auto-injected)
+        resource_type: Type of resource to delete (proxy_hosts, certificates, etc.)
+        resource_ids: List of resource IDs to delete (optional)
+        domain_pattern: Filter by domain pattern (substring match) (optional)
+        instance_name: Target instance name (optional, uses active instance)
+        dry_run: Preview changes without executing (default: False)
+        batch_size: Number of resources to process concurrently (1-50, default: 10)
+        continue_on_error: Continue processing on errors (default: True)
+
+    Returns:
+        Dictionary with:
+        - success: bool - Tool execution success
+        - operation: str - Operation type
+        - result: dict - BulkOperationResult with detailed per-item results
+        - error: str - Error message (if tool execution fails)
+
+    Example:
+        >>> # Delete specific proxy hosts
+        >>> result = await delete_resources(
+        ...     ctx,
+        ...     resource_type=ResourceType.PROXY_HOSTS,
+        ...     resource_ids=[1, 2, 3]
+        ... )
+
+        >>> # Delete all hosts matching "test"
+        >>> result = await delete_resources(
+        ...     ctx,
+        ...     resource_type=ResourceType.PROXY_HOSTS,
+        ...     domain_pattern="test"
+        ... )
+
+        >>> # Dry-run to preview deletions
+        >>> result = await delete_resources(
+        ...     ctx,
+        ...     resource_type=ResourceType.CERTIFICATES,
+        ...     resource_ids=[1, 2],
+        ...     dry_run=True
+        ... )
+    """
+    server_ctx = get_server_context(ctx)
+    server_ctx.logger.info(
+        "tool_operation",
+        tool="delete_resources",
+        instance=instance_name or "active",
+        resource_type=resource_type.value,
+        resource_ids=resource_ids,
+        domain_pattern=domain_pattern,
+        dry_run=dry_run,
+    )
+
+    try:
+        # Validate parameters (None means not provided, [] is valid empty list)
+        if resource_ids is None and domain_pattern is None:
+            return {
+                "success": False,
+                "error": "Either resource_ids or filter (domain_pattern) must be provided",
+            }
+
+        # Get NPM client for the instance
+        client = await server_ctx.instance_manager.get_client(instance_name)
+
+        # Map resource_type to API endpoints
+        resource_endpoints = {
+            ResourceType.PROXY_HOSTS: "/api/nginx/proxy-hosts",
+            ResourceType.CERTIFICATES: "/api/nginx/certificates",
+            ResourceType.ACCESS_LISTS: "/api/nginx/access-lists",
+            ResourceType.STREAMS: "/api/nginx/streams",
+            ResourceType.REDIRECTIONS: "/api/nginx/redirection-hosts",
+            ResourceType.DEAD_HOSTS: "/api/nginx/dead-hosts",
+            ResourceType.USERS: "/api/users",
+        }
+
+        base_endpoint = resource_endpoints.get(resource_type)
+        if not base_endpoint:
+            return {
+                "success": False,
+                "error": f"Unsupported resource_type: {resource_type.value}",
+            }
+
+        # Determine which resources to delete
+        target_resource_ids: list[int] = []
+
+        if resource_ids is not None:
+            # Use explicit resource_ids
+            target_resource_ids = resource_ids
+        else:
+            # Fetch all resources and filter
+            resources = await client.get(base_endpoint)
+
+            # Apply filters
+            for resource in resources:
+                # Filter by domain pattern (if resource has domain_names field)
+                if domain_pattern:
+                    domain_names = resource.get("domain_names", [])
+                    if domain_names and not any(
+                        domain_pattern in domain for domain in domain_names
+                    ):
+                        continue
+                    # If no domain_names field, skip resource
+                    if not domain_names:
+                        continue
+
+                # Resource passed all filters
+                target_resource_ids.append(resource["id"])
+
+        # Create items list for BatchProcessor
+        items = [{"id": resource_id} for resource_id in target_resource_ids]
+
+        # Configure batch processor
+        config = BatchProcessorConfig(
+            batch_size=batch_size,
+            continue_on_error=continue_on_error,
+            dry_run=dry_run,
+        )
+        processor = BatchProcessor(config=config)
+
+        # Define process function for individual resource deletion
+        async def process_resource_deletion(item: dict[str, Any]) -> BulkOperationItemResult:
+            """Process a single resource deletion."""
+            resource_id = item["id"]
+
+            try:
+                # Call NPM API to delete resource
+                await client.delete(f"{base_endpoint}/{resource_id}")
+
+                # Create success result
+                return BulkOperationItemResult(
+                    resource_id=resource_id,
+                    resource_type=resource_type,
+                    action="delete",
+                    status=ItemStatus.SUCCESS,
+                )
+            except Exception as e:
+                # Create error result
+                return BulkOperationItemResult(
+                    resource_id=resource_id,
+                    resource_type=resource_type,
+                    action="delete",
+                    status=ItemStatus.ERROR,
+                    error=str(e),
+                )
+
+        # Process batch
+        bulk_result = await processor.process_batch(
+            items=items,
+            process_fn=process_resource_deletion,
+            operation_type=OperationType.DELETE_RESOURCES,
+            instance_name=instance_name,
+        )
+
+        # Convert BulkOperationResult to dict for JSON serialization
+        result_dict = bulk_result.model_dump()
+
+        server_ctx.logger.info(
+            "bulk_operation_complete",
+            tool="delete_resources",
+            resource_type=resource_type.value,
+            total=result_dict["total_items"],
+            successful=result_dict["successful"],
+            failed=result_dict["failed"],
+            duration=result_dict["duration_seconds"],
+        )
+
+        return {
+            "success": True,
+            "operation": OperationType.DELETE_RESOURCES.value,
+            "result": result_dict,
+        }
+
+    except Exception as e:
+        server_ctx.logger.error(
+            "tool_error",
+            tool="delete_resources",
+            error=str(e),
+        )
+        return {"success": False, "error": str(e)}
+
+
+async def export_config(
+    ctx: Context,
+    resource_types: list[ResourceType] | None = None,
+    resource_ids: list[int] | None = None,
+    format: str = "json",
+    instance_name: str | None = None,
+    dry_run: bool = False,
+    continue_on_error: bool = True,
+) -> dict[str, Any]:
+    """
+    Export NPM configuration to JSON or YAML format.
+
+    Exports configuration data for selected resource types, with support for
+    filtering by resource IDs, dry-run mode, and error resilience.
+
+    Args:
+        ctx: MCP context (auto-injected)
+        resource_types: List of resource types to export (required)
+        resource_ids: List of specific resource IDs to export (optional)
+        format: Output format (json|yaml) (default: json)
+        instance_name: Target instance name (optional, uses active instance)
+        dry_run: Preview changes without executing (default: False)
+        continue_on_error: Continue processing on errors (default: True)
+
+    Returns:
+        Dictionary with:
+        - success: bool - Tool execution success
+        - operation: str - Operation type
+        - result: dict - BulkOperationResult with detailed per-item results
+        - export_data: dict - Exported configuration data (if format=json)
+        - export_data_yaml: str - Exported configuration as YAML string (if format=yaml)
+        - metadata: dict - Export metadata (timestamp, version, etc.)
+        - format: str - Output format used
+        - error: str - Error message (if tool execution fails)
+
+    Example:
+        >>> # Export all resources as JSON
+        >>> result = await export_config(
+        ...     ctx,
+        ...     resource_types=[ResourceType.ALL],
+        ...     format="json"
+        ... )
+
+        >>> # Export specific proxy hosts as YAML
+        >>> result = await export_config(
+        ...     ctx,
+        ...     resource_types=[ResourceType.PROXY_HOSTS],
+        ...     resource_ids=[1, 2, 3],
+        ...     format="yaml"
+        ... )
+
+        >>> # Dry-run to preview export
+        >>> result = await export_config(
+        ...     ctx,
+        ...     resource_types=[ResourceType.PROXY_HOSTS],
+        ...     dry_run=True
+        ... )
+    """
+    server_ctx = get_server_context(ctx)
+    server_ctx.logger.info(
+        "tool_operation",
+        tool="export_config",
+        instance=instance_name or "active",
+        resource_types=[rt.value for rt in resource_types] if resource_types else [],
+        format=format,
+        dry_run=dry_run,
+    )
+
+    try:
+        # Validate parameters
+        if not resource_types:
+            return {
+                "success": False,
+                "error": "resource_types parameter is required",
+            }
+
+        if format not in ["json", "yaml"]:
+            return {
+                "success": False,
+                "error": f"Invalid format '{format}'. Must be 'json' or 'yaml'",
+            }
+
+        # Start timing
+        start_time = datetime.now(UTC)
+
+        # Expand ResourceType.ALL to all resource types
+        if ResourceType.ALL in resource_types:
+            resource_types_to_export = [
+                ResourceType.PROXY_HOSTS,
+                ResourceType.CERTIFICATES,
+                ResourceType.ACCESS_LISTS,
+                ResourceType.STREAMS,
+                ResourceType.REDIRECTIONS,
+                ResourceType.DEAD_HOSTS,
+                ResourceType.USERS,
+            ]
+        else:
+            resource_types_to_export = resource_types
+
+        # Get NPM client for the instance
+        client = await server_ctx.instance_manager.get_client(instance_name)
+
+        # Map resource types to API endpoints
+        resource_endpoints = {
+            ResourceType.PROXY_HOSTS: "/api/nginx/proxy-hosts",
+            ResourceType.CERTIFICATES: "/api/nginx/certificates",
+            ResourceType.ACCESS_LISTS: "/api/nginx/access-lists",
+            ResourceType.STREAMS: "/api/nginx/streams",
+            ResourceType.REDIRECTIONS: "/api/nginx/redirection-hosts",
+            ResourceType.DEAD_HOSTS: "/api/nginx/dead-hosts",
+            ResourceType.USERS: "/api/users",
+        }
+
+        # Initialize export data and results
+        export_data: dict[str, Any] = {}
+        results: list[BulkOperationItemResult] = []
+        successful_count = 0
+        failed_count = 0
+
+        # Handle dry-run mode
+        if dry_run:
+            # Create preview results for each resource type
+            for resource_type in resource_types_to_export:
+                results.append(
+                    BulkOperationItemResult(
+                        resource_id=0,  # Placeholder for resource type
+                        resource_type=resource_type,
+                        action="preview",
+                        status=ItemStatus.SKIPPED,
+                        details={"message": "Dry-run mode - no data exported"},
+                    )
+                )
+        else:
+            # Export each resource type
+            for resource_type in resource_types_to_export:
+                endpoint = resource_endpoints.get(resource_type)
+                if not endpoint:
+                    # Unsupported resource type
+                    results.append(
+                        BulkOperationItemResult(
+                            resource_id=0,
+                            resource_type=resource_type,
+                            action="export",
+                            status=ItemStatus.ERROR,
+                            error=f"Unsupported resource type: {resource_type.value}",
+                        )
+                    )
+                    failed_count += 1
+                    continue
+
+                try:
+                    # Fetch resources from NPM API
+                    if resource_ids:
+                        # Fetch specific resources by ID
+                        resources = []
+                        for resource_id in resource_ids:
+                            try:
+                                resource = await client.get(f"{endpoint}/{resource_id}")
+                                resources.append(resource)
+                            except Exception as e:
+                                # Resource not found or error
+                                if not continue_on_error:
+                                    raise
+                                # Log and continue
+                                server_ctx.logger.warning(
+                                    "export_resource_error",
+                                    resource_type=resource_type.value,
+                                    resource_id=resource_id,
+                                    error=str(e),
+                                )
+                    else:
+                        # Fetch all resources of this type
+                        resources = await client.get(endpoint)
+
+                    # Store exported data
+                    export_data[resource_type.value] = resources
+
+                    # Create success result
+                    results.append(
+                        BulkOperationItemResult(
+                            resource_id=len(resources),  # Use count as ID for resource types
+                            resource_type=resource_type,
+                            action="export",
+                            status=ItemStatus.SUCCESS,
+                            details={"count": len(resources)},
+                        )
+                    )
+                    successful_count += 1
+
+                except Exception as e:
+                    # Export failed for this resource type
+                    results.append(
+                        BulkOperationItemResult(
+                            resource_id=0,
+                            resource_type=resource_type,
+                            action="export",
+                            status=ItemStatus.ERROR,
+                            error=str(e),
+                        )
+                    )
+                    failed_count += 1
+
+                    if not continue_on_error:
+                        break
+
+        # Calculate duration
+        end_time = datetime.now(UTC)
+        duration = (end_time - start_time).total_seconds()
+
+        # Determine overall status
+        total_items = len(results)
+        if failed_count == 0:
+            status = "completed"
+        elif successful_count == 0:
+            status = "failed"
+        else:
+            status = "partial"
+
+        # Create BulkOperationResult
+        from npm_mcp.models.bulk import BulkOperationResult
+
+        bulk_result = BulkOperationResult(
+            operation=OperationType.EXPORT_CONFIG,
+            status=status,
+            total_items=total_items,
+            successful=successful_count,
+            failed=failed_count,
+            dry_run=dry_run,
+            results=results,
+            duration_seconds=duration,
+            instance_name=instance_name,
+        )
+
+        # Create metadata
+        metadata = {
+            "exported_at": datetime.now(UTC).isoformat(),
+            "resource_types": [rt.value for rt in resource_types_to_export],
+            "format": format,
+            "instance_name": instance_name or "active",
+        }
+
+        # Convert to dict for JSON serialization
+        result_dict = bulk_result.model_dump()
+
+        # Prepare response
+        response: dict[str, Any] = {
+            "success": True,
+            "operation": OperationType.EXPORT_CONFIG.value,
+            "result": result_dict,
+            "format": format,
+            "metadata": metadata,
+        }
+
+        # Add export data in requested format
+        if format == "json":
+            response["export_data"] = export_data
+        elif format == "yaml":
+            response["export_data"] = export_data  # Also include dict version
+            response["export_data_yaml"] = yaml.dump(
+                export_data,
+                default_flow_style=False,
+                sort_keys=False,
+            )
+
+        server_ctx.logger.info(
+            "bulk_operation_complete",
+            tool="export_config",
+            total=total_items,
+            successful=successful_count,
+            failed=failed_count,
+            duration=duration,
+        )
+
+        return response
+
+    except Exception as e:
+        server_ctx.logger.error(
+            "tool_error",
+            tool="export_config",
+            error=str(e),
+        )
+        return {"success": False, "error": str(e)}
+
+
+async def import_config(
+    ctx: Context,
+    import_data: dict[str, Any] | None = None,
+    import_data_json: str | None = None,
+    import_data_yaml: str | None = None,
+    strategy: str = "merge",
+    instance_name: str | None = None,
+    dry_run: bool = False,
+    batch_size: int = 10,
+    continue_on_error: bool = True,
+) -> dict[str, Any]:
+    """
+    Import NPM configuration from JSON or YAML data.
+
+    Imports configuration data with support for merge or replace strategies,
+    dry-run mode, and error resilience.
+
+    Args:
+        ctx: MCP context (auto-injected)
+        import_data: Configuration data as dict (optional)
+        import_data_json: Configuration data as JSON string (optional)
+        import_data_yaml: Configuration data as YAML string (optional)
+        strategy: Import strategy (merge|replace) (default: merge)
+        instance_name: Target instance name (optional, uses active instance)
+        dry_run: Preview changes without executing (default: False)
+        batch_size: Number of resources to process concurrently (1-50, default: 10)
+        continue_on_error: Continue processing on errors (default: True)
+
+    Returns:
+        Dictionary with:
+        - success: bool - Tool execution success
+        - operation: str - Operation type
+        - result: dict - BulkOperationResult with detailed per-item results
+        - error: str - Error message (if tool execution fails)
+
+    Example:
+        >>> # Import with merge strategy (add/update)
+        >>> data = {"proxy_hosts": [{"domain_names": ["app.com"], "forward_host": "localhost"}]}
+        >>> result = await import_config(ctx, import_data=data, strategy="merge")
+
+        >>> # Import from JSON string
+        >>> json_str = '{"proxy_hosts": [...]}'
+        >>> result = await import_config(ctx, import_data_json=json_str, strategy="merge")
+
+        >>> # Import with replace strategy (delete all then import)
+        >>> result = await import_config(ctx, import_data=data, strategy="replace")
+    """
+    server_ctx = get_server_context(ctx)
+    server_ctx.logger.info(
+        "tool_operation",
+        tool="import_config",
+        instance=instance_name or "active",
+        strategy=strategy,
+        dry_run=dry_run,
+    )
+
+    try:
+        # Validate strategy
+        if strategy not in ["merge", "replace"]:
+            return {
+                "success": False,
+                "error": f"Invalid strategy '{strategy}'. Must be 'merge' or 'replace'",
+            }
+
+        # Parse import data from provided format
+        data: dict[str, Any] | None = None
+
+        if import_data is not None:
+            data = import_data
+        elif import_data_json:
+            try:
+                data = json.loads(import_data_json)
+            except json.JSONDecodeError as e:
+                return {
+                    "success": False,
+                    "error": f"Invalid JSON format: {str(e)}",
+                }
+        elif import_data_yaml:
+            try:
+                data = yaml.safe_load(import_data_yaml)
+            except yaml.YAMLError as e:
+                return {
+                    "success": False,
+                    "error": f"Invalid YAML format: {str(e)}",
+                }
+        else:
+            return {
+                "success": False,
+                "error": "At least one of import_data, import_data_json, or import_data_yaml must be provided",
+            }
+
+        if not isinstance(data, dict):
+            return {
+                "success": False,
+                "error": "Import data must be a dictionary",
+            }
+
+        # Start timing
+        start_time = datetime.now(UTC)
+
+        # Get NPM client for the instance
+        client = await server_ctx.instance_manager.get_client(instance_name)
+
+        # Map resource types to API endpoints
+        resource_endpoints = {
+            "proxy_hosts": "/api/nginx/proxy-hosts",
+            "certificates": "/api/nginx/certificates",
+            "access_lists": "/api/nginx/access-lists",
+            "streams": "/api/nginx/streams",
+            "redirections": "/api/nginx/redirection-hosts",
+            "dead_hosts": "/api/nginx/dead-hosts",
+            "users": "/api/users",
+        }
+
+        # Initialize results
+        results: list[BulkOperationItemResult] = []
+        successful_count = 0
+        failed_count = 0
+
+        # Handle dry-run mode
+        if dry_run:
+            # Create preview results for each resource
+            item_count = 0
+            for resource_type_str, resources in data.items():
+                if resource_type_str not in resource_endpoints:
+                    continue
+                for _ in resources:
+                    item_count += 1
+                    results.append(
+                        BulkOperationItemResult(
+                            resource_id=item_count,
+                            resource_type=ResourceType(resource_type_str),
+                            action="preview",
+                            status=ItemStatus.SKIPPED,
+                            details={"message": "Dry-run mode - no data imported"},
+                        )
+                    )
+        else:
+            # Process each resource type
+            for resource_type_str, resources in data.items():
+                # Validate resource type
+                if resource_type_str not in resource_endpoints:
+                    server_ctx.logger.warning(
+                        "import_unsupported_resource_type",
+                        resource_type=resource_type_str,
+                    )
+                    continue
+
+                endpoint = resource_endpoints[resource_type_str]
+                resource_type = ResourceType(resource_type_str)
+
+                # Handle replace strategy: delete all existing resources first
+                if strategy == "replace":
+                    try:
+                        existing_resources = await client.get(endpoint)
+                        for existing in existing_resources:
+                            try:
+                                await client.delete(f"{endpoint}/{existing['id']}")
+                            except Exception as e:
+                                server_ctx.logger.warning(
+                                    "import_delete_error",
+                                    resource_type=resource_type_str,
+                                    resource_id=existing["id"],
+                                    error=str(e),
+                                )
+                                if not continue_on_error:
+                                    raise
+                    except Exception as e:
+                        server_ctx.logger.error(
+                            "import_replace_fetch_error",
+                            resource_type=resource_type_str,
+                            error=str(e),
+                        )
+                        if not continue_on_error:
+                            raise
+
+                # Import resources using BatchProcessor
+                items = [{"data": resource} for resource in resources]
+
+                # Configure batch processor
+                config = BatchProcessorConfig(
+                    batch_size=batch_size,
+                    continue_on_error=continue_on_error,
+                    dry_run=False,  # Already handled above
+                )
+                processor = BatchProcessor(config=config)
+
+                # Define process function for individual resource import
+                async def process_resource_import(
+                    item: dict[str, Any],
+                ) -> BulkOperationItemResult:
+                    """Process a single resource import."""
+                    resource_data = item["data"]
+
+                    try:
+                        # Call NPM API to create resource
+                        created_resource = await client.post(
+                            endpoint,
+                            json=resource_data,
+                        )
+
+                        # Create success result
+                        return BulkOperationItemResult(
+                            resource_id=created_resource.get("id", 0),
+                            resource_type=resource_type,
+                            action="import",
+                            status=ItemStatus.SUCCESS,
+                            details={
+                                "created_id": created_resource.get("id"),
+                            },
+                        )
+                    except Exception as e:
+                        # Create error result
+                        return BulkOperationItemResult(
+                            resource_id=0,
+                            resource_type=resource_type,
+                            action="import",
+                            status=ItemStatus.ERROR,
+                            error=str(e),
+                        )
+
+                # Process batch
+                bulk_result = await processor.process_batch(
+                    items=items,
+                    process_fn=process_resource_import,
+                    operation_type=OperationType.IMPORT_CONFIG,
+                    instance_name=instance_name,
+                )
+
+                # Accumulate results
+                results.extend(bulk_result.results)
+                successful_count += bulk_result.successful
+                failed_count += bulk_result.failed
+
+        # Calculate duration
+        end_time = datetime.now(UTC)
+        duration = (end_time - start_time).total_seconds()
+
+        # Determine overall status
+        total_items = len(results)
+        if total_items == 0:
+            status = "completed"
+        elif failed_count == 0:
+            status = "completed"
+        elif successful_count == 0:
+            status = "failed"
+        else:
+            status = "partial"
+
+        # Create BulkOperationResult
+        from npm_mcp.models.bulk import BulkOperationResult
+
+        bulk_result_final = BulkOperationResult(
+            operation=OperationType.IMPORT_CONFIG,
+            status=status,
+            total_items=total_items,
+            successful=successful_count,
+            failed=failed_count,
+            dry_run=dry_run,
+            results=results,
+            duration_seconds=duration,
+            instance_name=instance_name,
+        )
+
+        # Convert to dict for JSON serialization
+        result_dict = bulk_result_final.model_dump()
+
+        server_ctx.logger.info(
+            "bulk_operation_complete",
+            tool="import_config",
+            strategy=strategy,
+            total=total_items,
+            successful=successful_count,
+            failed=failed_count,
+            duration=duration,
+        )
+
+        return {
+            "success": True,
+            "operation": OperationType.IMPORT_CONFIG.value,
+            "result": result_dict,
+        }
+
+    except Exception as e:
+        server_ctx.logger.error(
+            "tool_error",
+            tool="import_config",
+            error=str(e),
+        )
+        return {"success": False, "error": str(e)}
+
+
+def register_bulk_tools(server: Any) -> None:
+    """
+    Register bulk operation MCP tools with the FastMCP server.
+
+    Registers the following tools:
+    - npm_bulk_operations: Unified tool for all bulk operations (5 operations)
+
+    Args:
+        server: FastMCP server instance
+
+    Example:
+        >>> from npm_mcp.server import create_mcp_server
+        >>> from npm_mcp.tools.bulk import register_bulk_tools
+        >>>
+        >>> server = create_mcp_server()
+        >>> register_bulk_tools(server)
+        >>> server.run(transport="stdio")
+    """
+    # Register unified bulk operations tool
+    @server.tool()
+    async def npm_bulk_operations(
+        operation: str,
+        # Renew certificates parameters
+        cert_ids: list[int] | None = None,
+        expiring_within_days: int | None = None,
+        # Toggle hosts parameters
+        action: str | None = None,
+        host_ids: list[int] | None = None,
+        domain_pattern: str | None = None,
+        enabled_only: bool | None = None,
+        # Delete resources parameters
+        resource_type: str | None = None,
+        resource_ids: list[int] | None = None,
+        # Export config parameters
+        resource_types: list[str] | None = None,
+        format: str = "json",
+        # Import config parameters
+        import_data: dict[str, Any] | None = None,
+        import_data_json: str | None = None,
+        import_data_yaml: str | None = None,
+        strategy: str = "merge",
+        # Common parameters
+        instance_name: str | None = None,
+        dry_run: bool = False,
+        batch_size: int = 10,
+        continue_on_error: bool = True,
+    ) -> dict[str, Any]:
+        """
+        Unified bulk operations tool for Nginx Proxy Manager.
+
+        Supports 5 bulk operations:
+        1. renew_certificates: Bulk renewal of SSL/TLS certificates
+        2. toggle_hosts: Bulk enable/disable proxy hosts
+        3. delete_resources: Bulk deletion of resources
+        4. export_config: Export NPM configuration to JSON/YAML
+        5. import_config: Import NPM configuration from JSON/YAML
+
+        Args:
+            operation: Operation type (renew_certificates|toggle_hosts|delete_resources|export_config|import_config)
+
+            # Renew certificates parameters:
+            cert_ids: List of certificate IDs to renew (optional)
+            expiring_within_days: Renew certificates expiring within N days (optional)
+
+            # Toggle hosts parameters:
+            action: Action to perform (enable|disable) (required for toggle_hosts)
+            host_ids: List of proxy host IDs to toggle (optional)
+            domain_pattern: Filter by domain pattern (substring match) (optional)
+            enabled_only: Only toggle enabled hosts (optional)
+
+            # Delete resources parameters:
+            resource_type: Type of resource to delete (proxy_hosts, certificates, etc.)
+            resource_ids: List of resource IDs to delete (optional)
+            domain_pattern: Filter by domain pattern (substring match) (optional)
+
+            # Export config parameters:
+            resource_types: List of resource types to export (required for export_config)
+            format: Output format (json|yaml) (default: json)
+
+            # Import config parameters:
+            import_data: Configuration data as dict (optional)
+            import_data_json: Configuration data as JSON string (optional)
+            import_data_yaml: Configuration data as YAML string (optional)
+            strategy: Import strategy (merge|replace) (default: merge)
+
+            # Common parameters:
+            instance_name: Target instance name (optional, uses active instance)
+            dry_run: Preview changes without executing (default: False)
+            batch_size: Number of items to process concurrently (1-50, default: 10)
+            continue_on_error: Continue processing on errors (default: True)
+
+        Returns:
+            Dictionary with operation results including success status, bulk result details,
+            and export/import data when applicable
+
+        Example:
+            >>> # Renew certificates expiring within 30 days
+            >>> result = npm_bulk_operations(
+            ...     operation="renew_certificates",
+            ...     expiring_within_days=30,
+            ...     dry_run=True
+            ... )
+
+            >>> # Export all configuration
+            >>> result = npm_bulk_operations(
+            ...     operation="export_config",
+            ...     resource_types=["all"],
+            ...     format="json"
+            ... )
+        """
+        # Get context from server (FastMCP injects this automatically)
+        from mcp.server.fastmcp import Context
+
+        ctx = Context.get_current()
+
+        # Route to appropriate operation
+        if operation == "renew_certificates":
+            return await renew_certificates(
+                ctx=ctx,
+                cert_ids=cert_ids,
+                expiring_within_days=expiring_within_days,
+                instance_name=instance_name,
+                dry_run=dry_run,
+                batch_size=batch_size,
+                continue_on_error=continue_on_error,
+            )
+        elif operation == "toggle_hosts":
+            if not action:
+                return {
+                    "success": False,
+                    "error": "action parameter required for toggle_hosts operation",
+                }
+            return await toggle_hosts(
+                ctx=ctx,
+                action=action,
+                host_ids=host_ids,
+                domain_pattern=domain_pattern,
+                enabled_only=enabled_only,
+                instance_name=instance_name,
+                dry_run=dry_run,
+                batch_size=batch_size,
+                continue_on_error=continue_on_error,
+            )
+        elif operation == "delete_resources":
+            if not resource_type:
+                return {
+                    "success": False,
+                    "error": "resource_type parameter required for delete_resources operation",
+                }
+            try:
+                rt = ResourceType(resource_type)
+            except ValueError:
+                return {
+                    "success": False,
+                    "error": f"Invalid resource_type: {resource_type}",
+                }
+            return await delete_resources(
+                ctx=ctx,
+                resource_type=rt,
+                resource_ids=resource_ids,
+                domain_pattern=domain_pattern,
+                instance_name=instance_name,
+                dry_run=dry_run,
+                batch_size=batch_size,
+                continue_on_error=continue_on_error,
+            )
+        elif operation == "export_config":
+            if not resource_types:
+                return {
+                    "success": False,
+                    "error": "resource_types parameter required for export_config operation",
+                }
+            # Convert string resource types to ResourceType enums
+            try:
+                rt_enums = [ResourceType(rt) for rt in resource_types]
+            except ValueError as e:
+                return {
+                    "success": False,
+                    "error": f"Invalid resource_type: {str(e)}",
+                }
+            return await export_config(
+                ctx=ctx,
+                resource_types=rt_enums,
+                resource_ids=resource_ids,
+                format=format,
+                instance_name=instance_name,
+                dry_run=dry_run,
+                continue_on_error=continue_on_error,
+            )
+        elif operation == "import_config":
+            return await import_config(
+                ctx=ctx,
+                import_data=import_data,
+                import_data_json=import_data_json,
+                import_data_yaml=import_data_yaml,
+                strategy=strategy,
+                instance_name=instance_name,
+                dry_run=dry_run,
+                batch_size=batch_size,
+                continue_on_error=continue_on_error,
+            )
+        else:
+            return {
+                "success": False,
+                "error": f"Unknown operation: {operation}. Must be one of: renew_certificates, toggle_hosts, delete_resources, export_config, import_config",
+            }

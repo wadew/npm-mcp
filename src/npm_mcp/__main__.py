@@ -12,6 +12,7 @@ Usage:
 
 from npm_mcp.server import create_mcp_server
 from npm_mcp.tools.access_list import register_access_list_tools
+from npm_mcp.tools.bulk import register_bulk_tools
 from npm_mcp.tools.certificate import register_certificate_tools
 from npm_mcp.tools.instance import register_instance_tools
 from npm_mcp.tools.proxy_host import register_proxy_host_tools
@@ -60,6 +61,9 @@ def main() -> None:
 
         # Register system and reporting tools (4 tools)
         register_system_tools(server)
+
+        # Register bulk operations tool (1 unified tool for 5 operations)
+        register_bulk_tools(server)
 
         # Run with stdio transport (blocking call)
         server.run(transport="stdio")

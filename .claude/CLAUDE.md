@@ -4,8 +4,8 @@
 
 **Project**: Nginx Proxy Manager MCP Server
 **PRD Location**: `./docs/PRD.md`
-**Current Phase**: Phase 2 - MCP Server & Core Tools (Weeks 3-4)
-**Session**: 13 (Last Completed)
+**Current Phase**: Phase 4 - Bulk Operations & Advanced Features (Weeks 7-8)
+**Session**: 21 (Last Completed - Planning)
 **Version**: 0.1.0-alpha
 **Technology Stack**: Python 3.11+, MCP SDK 1.19.0+, httpx 0.28+, Pydantic 2.12+
 
@@ -13,10 +13,11 @@
 
 This project implements a comprehensive Model Context Protocol (MCP) server that enables Large Language Models to manage Nginx Proxy Manager (NPM) instances through natural language interactions. The server provides:
 
-- **28 Semantic Tools**: Covering all NPM API operations
+- **27/28 Semantic Tools**: Covering 96% of NPM API operations (Phase 4 will complete 100%)
 - **Multi-Instance Management**: Support for unlimited NPM instances
 - **Production-Ready Security**: JWT authentication, credential encryption
 - **Full CRUD Operations**: Complete lifecycle management for all NPM resources
+- **Bulk Operations**: (Phase 4) Advanced batch processing, export/import, filtering
 
 ## Strict Adherence Rules
 
@@ -284,37 +285,36 @@ Review Agent (code review) →
 Integration Tests → User
 ```
 
-## Current Phase: Phase 2 - MCP Server & Core Tools
+## Current Phase: Phase 4 - Bulk Operations & Advanced Features
 
-### Phase 2 Objectives
-1. Implement FastMCP server with lifespan management
-2. Create InstanceManager for multi-instance connection pooling
-3. Implement 7 instance management MCP tools
-4. Implement 3 proxy host management tools
-5. Implement 3 certificate management tools
-6. Implement 2 access list management tools
-7. Integration testing and documentation
+### Phase 4 Objectives
+1. Implement unified bulk operations tool (`npm_bulk_operations`)
+2. Add advanced filtering and query capabilities
+3. Implement configuration export/import (backup/restore)
+4. Performance optimization for concurrent operations
+5. Complete 28/28 tools (100% PRD specification)
 
-### Phase 2 Progress (47% Complete)
-- [x] **Sessions 11-12**: Server infrastructure and InstanceManager (COMPLETE)
-- [x] **Session 13**: Instance management tools (7 tools, 89.96% coverage) ✅
-- [ ] **Session 14**: Proxy host tools (3 tools)
-- [ ] **Session 15**: Certificate and access list tools (5 tools)
+### Phase 4 Progress (Session 21 - Planning Complete)
+- [x] **Session 21**: Phase 4 planning and design (COMPLETE) ✅
+- [ ] **Session 22**: Core bulk operations (renew, toggle, delete)
+- [ ] **Session 23**: Export/import and advanced filtering
+- [ ] **Session 24**: Integration testing and optimization (optional)
 
-### Phase 2 Success Criteria
-- MCP server starts and initializes Phase 1 components successfully
-- All 15 core tools registered and functional
-- Multi-instance support working (instance selection, per-tool instance)
-- Test coverage >= 70% overall, >= 80% for critical modules
-- Integration tests with mock NPM API passing
-- Documentation complete for all tools
+### Phase 4 Success Criteria
+- npm_bulk_operations tool registered and functional
+- All 5 bulk operations working (renew, toggle, delete, export, import)
+- Concurrent processing with configurable batch_size
+- Dry-run mode for all operations
+- Test coverage >= 80% for Phase 4 modules, >= 85% overall
+- Performance benchmarks documented
+- 28/28 tools (100% PRD completion)
 
-### Phase 2 Implementation Checklist
-See `.claude/phases/phase_2.md` for detailed checklist
+### Phase 4 Implementation Checklist
+See `.claude/phases/phase_4.md` for detailed checklist
 
-## Previous Phase: Phase 1 - Foundation ✅ COMPLETE
+## Previous Phases: All Complete ✅
 
-### Phase 1 Achievements
+### Phase 1 - Foundation ✅ COMPLETE
 - ✅ Configuration system (YAML, env vars, encryption) - 96.05% coverage
 - ✅ Authentication manager with JWT token caching - 82.93% coverage
 - ✅ HTTP client with retry logic - 71.52% coverage
@@ -325,6 +325,27 @@ See `.claude/phases/phase_2.md` for detailed checklist
 - ✅ Overall coverage: 88.32% (exceeded 80% target)
 
 See `.claude/phases/phase_1.md` for complete Phase 1 details
+
+### Phase 2 - MCP Server & Core Tools ✅ COMPLETE
+- ✅ FastMCP server with lifespan management
+- ✅ Instance management tools (7 tools) - 89.96% coverage
+- ✅ Proxy host tools (3 tools) - 83.46% coverage
+- ✅ Certificate tools (3 tools) - 84.65% coverage
+- ✅ Access list tools (2 tools) - 95.96% coverage
+- ✅ 15 tools total, 85%+ overall coverage
+
+See `.claude/phases/phase_2.md` for complete Phase 2 details
+
+### Phase 3 - Extended Features ✅ COMPLETE
+- ✅ Stream management tools (2 tools) - 79.21% coverage
+- ✅ Redirection and dead host tools (4 tools) - 82.15% coverage
+- ✅ User management tools (2 tools) - 84.66% coverage
+- ✅ System and reporting tools (4 tools) - 88.46% coverage
+- ✅ 12 tools total, 86.44% overall coverage
+- ✅ 649 passing tests (98.0% pass rate)
+
+See `.claude/phases/phase_3.md` for complete Phase 3 details
+See `.claude/PHASE_3_COMPLETION.md` for comprehensive summary
 
 ## Project Structure
 

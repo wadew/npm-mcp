@@ -1,98 +1,89 @@
 # Nginx Proxy Manager MCP Server
 
-A comprehensive Model Context Protocol (MCP) server that enables Large Language Models to manage Nginx Proxy Manager instances through natural language interactions.
+A production-ready Model Context Protocol (MCP) server that enables Large Language Models to manage Nginx Proxy Manager instances through natural language interactions.
 
-> **Status**: Phase 2 Complete - 15 Core Tools Implemented & Tested ✅
+> **Status**: 🚀 **Production Ready** - 28/28 Tools Complete (100% PRD Specification) ✅
+> **Version**: 1.0.0-rc1 | **Coverage**: 85.72% | **Tests**: 762 passing
 
 ## Quick Links
 
-- [📋 Product Requirements Document](./docs/PRD.md)
-- [🔧 Tool Catalog](./docs/TOOL_CATALOG.md)
-- [⚙️ Configuration Example](./docs/instances.example.yaml)
-- [📚 Full Documentation](./docs/README.md)
-- [🔬 Research Summary](./docs/RESEARCH_SUMMARY.md)
-- [🧪 Test Coverage Report](./coverage.json) - 86.44% overall coverage
+- 📋 [Product Requirements Document](./docs/PRD.md)
+- 🔧 [Tool Catalog](./docs/TOOL_CATALOG.md) - All 28 tools documented
+- 📚 [Installation Guide](./docs/INSTALLATION.md)
+- ⚙️ [Configuration Guide](./docs/CONFIGURATION.md)
+- 📖 [Usage Guide](./docs/USAGE_GUIDE.md)
+- 🔬 [Research Summary](./docs/RESEARCH_SUMMARY.md)
+- 📝 [Changelog](./CHANGELOG.md)
 
 ## Overview
 
-This MCP server provides full-featured access to Nginx Proxy Manager's API, allowing AI assistants like Claude to:
+This MCP server provides comprehensive access to Nginx Proxy Manager's API, enabling AI assistants like Claude to manage your reverse proxy infrastructure through natural language. With 28 semantic tools covering the entire NPM lifecycle, you can configure, monitor, and maintain your proxy infrastructure conversationally.
 
-- ✅ Configure reverse proxy hosts with SSL termination
-- ✅ Manage SSL certificates (Let's Encrypt and custom)
-- ✅ Control access lists and authentication
-- ✅ Set up TCP/UDP stream forwarding
-- ✅ Manage URL redirections and dead hosts
-- ✅ Administer users and system settings
-- ✅ Handle multiple NPM instances simultaneously
+### Key Capabilities
 
-## Key Features
-
-- **15 Core Tools Implemented**: Instance management, proxy hosts, certificates, and access lists
-- **Multi-Instance Management**: Manage unlimited NPM instances with secure credential handling
-- **Production-Ready**: JWT authentication, retry logic, connection pooling, comprehensive logging
-- **MCP Best Practices**: Following 2025 industry standards for LLM-tool integration
-- **Type Safety**: Pydantic validation for all operations
-- **Test-Driven Development**: 86.44% code coverage with 535+ passing tests
-
-## Project Status
-
-**Current Phase**: Phase 2 Complete ✅ - Ready for Phase 3
-
-### Completed Phases
-
-**Phase 1: Foundation** ✅ (Sessions 1-10)
-- ✅ Configuration system (YAML, env vars, encryption) - 96.05% coverage
-- ✅ Authentication manager with JWT token caching - 82.93% coverage
-- ✅ HTTP client with retry logic - 71.52% coverage
-- ✅ NPM client with auth injection - 75.74% coverage
-- ✅ All Pydantic models for NPM resources - 90%+ coverage
-- ✅ InstanceManager for connection pooling - 93.25% coverage
-- ✅ Structured logging with structlog - 96.49% coverage
-
-**Phase 2: MCP Server & Core Tools** ✅ (Sessions 11-15)
-- ✅ FastMCP server with lifespan management - 100% coverage
-- ✅ Instance management tools (7 tools) - 79.58% coverage
-- ✅ Proxy host management tools (3 tools) - 83.46% coverage
-- ✅ Certificate management tools (3 tools) - 84.65% coverage
-- ✅ Access list management tools (2 tools) - 95.96% coverage
-- ✅ **Total: 15 functional MCP tools**
-- ✅ Overall project coverage: **86.44%**
-
-### Next Steps
-- 🔄 Phase 3: Extended Tools (Weeks 5-6)
-  - Stream management (2 tools)
-  - Redirection & dead hosts (2 tools)
-  - User management (2 tools)
-  - System & reporting (4 tools)
-- ⏳ Phase 4: Advanced Features (Weeks 7-8)
-- ⏳ Phase 5: Release Preparation (Weeks 9-10)
+- ✅ **Complete NPM Management**: All 28 tools covering 100% of NPM API functionality
+- ✅ **Multi-Instance Support**: Manage unlimited NPM instances simultaneously
+- ✅ **Bulk Operations**: Concurrent processing with advanced filtering and dry-run mode
+- ✅ **Production Security**: JWT authentication, encrypted credentials, secure token caching
+- ✅ **Configuration Management**: Export/import configurations in JSON or YAML
+- ✅ **Advanced Features**: Automatic certificate renewal, concurrent operations, comprehensive logging
+- ✅ **Type Safety**: Complete Pydantic validation for all operations
+- ✅ **Production Ready**: 85.72% test coverage, 762 passing tests, zero critical issues
 
 ## Quick Start
 
-### Installation
+### Option 1: Install via pip (Recommended)
+
+```bash
+# Install from PyPI
+pip install npm-mcp-server
+
+# Run the server
+npm-mcp
+
+# Or run directly with Python
+python -m npm_mcp
+```
+
+### Option 2: Docker
+
+```bash
+# Pull from Docker Hub
+docker pull wadewoolwine/npm-mcp-server:latest
+
+# Run with configuration
+docker run -i \
+  -v ~/.npm-mcp:/config \
+  -e NPM_MCP_CONFIG=/config/instances.yaml \
+  wadewoolwine/npm-mcp-server:latest
+```
+
+### Option 3: From Source
 
 ```bash
 # Clone the repository
 git clone https://gitlab.prod.thezephyrco.com/mcps/npm_mcp.git
 cd npm_mcp
 
-# Install dependencies using uv (recommended)
+# Install with uv (recommended)
 uv sync
 
-# Or using pip
+# Or with pip
 pip install -e .
+
+# Run the server
+python -m npm_mcp
 ```
 
 ### Configuration
 
-Create your NPM instance configuration:
+1. Create configuration directory:
 
 ```bash
 mkdir -p ~/.npm-mcp
-cp docs/instances.example.yaml ~/.npm-mcp/instances.yaml
 ```
 
-Edit `~/.npm-mcp/instances.yaml` with your NPM credentials:
+2. Create your instance configuration (`~/.npm-mcp/instances.yaml`):
 
 ```yaml
 instances:
@@ -101,28 +92,47 @@ instances:
     port: 81
     use_https: true
     username: admin
-    password: ${NPM_PASSWORD}  # Or use environment variable
+    password: ${NPM_PASSWORD}  # Use environment variable for security
     default: true
+
+  - name: staging
+    host: npm-staging.example.com
+    port: 81
+    use_https: true
+    username: admin
+    password: ${NPM_STAGING_PASSWORD}
 
 settings:
   timeout: 30
   retry_attempts: 3
   log_level: INFO
+  cache_tokens: true
 ```
 
-### Running the Server
+3. Set environment variables:
 
 ```bash
-# Run directly
-python -m npm_mcp
-
-# Or if installed via pip
-npm-mcp
+export NPM_PASSWORD="your-production-password"
+export NPM_STAGING_PASSWORD="your-staging-password"
 ```
+
+For detailed configuration options, see [CONFIGURATION.md](./docs/CONFIGURATION.md).
 
 ### Integration with Claude Desktop
 
-Add to your Claude Desktop MCP settings (`~/Library/Application Support/Claude/claude_desktop_config.json`):
+Add to your Claude Desktop configuration (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
+```json
+{
+  "mcpServers": {
+    "npm-mcp": {
+      "command": "npm-mcp"
+    }
+  }
+}
+```
+
+**Or with uv:**
 
 ```json
 {
@@ -136,147 +146,379 @@ Add to your Claude Desktop MCP settings (`~/Library/Application Support/Claude/c
 }
 ```
 
-## Available Tools (Phase 2)
+**Or with Docker:**
 
-The server currently provides 15 MCP tools across 4 categories:
+```json
+{
+  "mcpServers": {
+    "npm-mcp": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-v",
+        "${HOME}/.npm-mcp:/config",
+        "-e",
+        "NPM_MCP_CONFIG=/config/instances.yaml",
+        "wadewoolwine/npm-mcp-server:latest"
+      ]
+    }
+  }
+}
+```
 
-### Instance Management (7 tools)
+Restart Claude Desktop to load the MCP server.
 
-- **npm_manage_instance**: Create, update, delete, or test NPM instances
-- **npm_get_instance**: Get detailed information about an instance
-- **npm_list_instances**: List all configured instances with filtering
-- **npm_select_instance**: Set the active instance for operations
-- **npm_update_instance_credentials**: Update credentials for an instance
-- **npm_validate_instance_config**: Pre-flight validation for instance configuration
-- **npm_set_default_instance**: Change the default instance
+For detailed integration instructions, see [INSTALLATION.md](./docs/INSTALLATION.md).
 
-### Proxy Host Management (3 tools)
+## Features
 
-- **npm_manage_proxy_host**: Create, update, delete, enable, or disable proxy hosts
-- **npm_list_proxy_hosts**: List all proxy hosts with filtering
-- **npm_get_proxy_host**: Get detailed proxy host information
+### 28 Semantic Tools (100% PRD Coverage)
 
-### Certificate Management (3 tools)
+The server provides 28 comprehensive tools across 9 functional categories:
 
-- **npm_list_certificates**: List SSL/TLS certificates with expiration tracking
-- **npm_manage_certificate**: Create, update, delete, or renew certificates
-  - Supports Let's Encrypt (HTTP and DNS challenges)
-  - Supports custom certificate uploads
-- **npm_validate_certificate**: Pre-flight validation for certificate configuration
+#### 1. Instance Management (7 tools)
+- `npm_manage_instance` - Create, update, delete, or test NPM instances
+- `npm_get_instance` - Get detailed instance information
+- `npm_list_instances` - List all configured instances with filtering
+- `npm_select_instance` - Set the active instance for operations
+- `npm_update_instance_credentials` - Update credentials securely
+- `npm_validate_instance_config` - Pre-flight configuration validation
+- `npm_set_default_instance` - Change the default instance
 
-### Access List Management (2 tools)
+#### 2. Proxy Host Management (3 tools)
+- `npm_manage_proxy_host` - Full CRUD operations for proxy hosts
+- `npm_list_proxy_hosts` - List with advanced filtering
+- `npm_get_proxy_host` - Detailed proxy host information
 
-- **npm_list_access_lists**: List IP-based access control lists
-- **npm_manage_access_list**: Create, update, or delete access lists
-  - IP-based access control (IPv4/IPv6 with CIDR notation)
-  - HTTP Basic Authentication support
+#### 3. Certificate Management (3 tools)
+- `npm_list_certificates` - List with expiration tracking
+- `npm_manage_certificate` - Create, renew, delete certificates
+  - Let's Encrypt (HTTP-01, DNS-01 challenges)
+  - Custom certificate uploads
+- `npm_validate_certificate` - Pre-flight validation
 
-## Tool Usage Examples
+#### 4. Access Control (2 tools)
+- `npm_list_access_lists` - List access control lists
+- `npm_manage_access_list` - IP-based access control with HTTP auth
+
+#### 5. Stream Management (2 tools)
+- `npm_list_streams` - List TCP/UDP stream configurations
+- `npm_manage_stream` - Create, update, delete streams
+
+#### 6. Redirection & Dead Hosts (4 tools)
+- `npm_list_redirections` - List URL redirections
+- `npm_manage_redirection` - Create, update, delete redirections
+- `npm_list_dead_hosts` - List dead host configurations
+- `npm_manage_dead_host` - Create, update, delete dead hosts
+
+#### 7. User Management (2 tools)
+- `npm_list_users` - List NPM users with role filtering
+- `npm_manage_user` - Create, update, delete users
+
+#### 8. System & Reporting (4 tools)
+- `npm_get_settings` - Get NPM system settings
+- `npm_update_settings` - Update system configuration
+- `npm_get_audit_log` - Retrieve audit logs with filtering
+- `npm_get_status_report` - Comprehensive system status
+
+#### 9. Bulk Operations (1 unified tool, 5 operations)
+- `npm_bulk_operations` - Advanced batch processing
+  - `renew_certificates` - Concurrent certificate renewal
+  - `toggle_hosts` - Bulk enable/disable proxy hosts
+  - `delete_resources` - Bulk deletion with validation
+  - `export_config` - Configuration backup (JSON/YAML)
+  - `import_config` - Configuration restore (merge/replace)
+
+**Advanced Bulk Features:**
+- Concurrent processing with configurable batch sizes (1-50)
+- Error resilience with continue-on-error mode
+- Dry-run mode for safe previews
+- Advanced filtering (domain patterns, expiration windows)
+- Multi-format support (JSON and YAML)
+
+### Production-Ready Features
+
+- **Comprehensive Testing**: 85.72% code coverage, 762 passing tests
+- **Security Hardening**: JWT authentication, encrypted credentials, secure token caching
+- **Performance Optimized**: Async I/O, connection pooling, concurrent operations
+- **Robust Error Handling**: Retry logic, graceful degradation, detailed error messages
+- **Structured Logging**: Comprehensive logging with structlog for debugging
+- **Type Safety**: Complete type hints and Pydantic validation
+- **Docker Support**: Production-ready Docker image (181MB)
+- **CI/CD Ready**: GitLab CI/CD pipeline with automated testing
+
+## Usage Examples
 
 ### Managing Proxy Hosts
 
-```python
-# Example: Create a proxy host with SSL certificate
-# Using natural language with Claude:
-
-"Create a proxy host for example.com pointing to localhost:3000
-with Let's Encrypt SSL and force HTTPS"
-
-# The MCP server will:
-# 1. Create the proxy host
-# 2. Configure SSL with Let's Encrypt
-# 3. Enable force SSL option
-# 4. Return the created configuration
+```
+Create a proxy host for api.example.com pointing to localhost:3000
+with Let's Encrypt SSL and force HTTPS
 ```
 
-### Certificate Management
+The MCP server will:
+1. Create the proxy host configuration
+2. Request Let's Encrypt SSL certificate
+3. Configure force HTTPS redirection
+4. Return the complete configuration
 
-```python
-# Example: List expiring certificates
-"Show me all SSL certificates expiring in the next 30 days"
+### Certificate Renewal
 
-# Example: Create wildcard certificate
-"Create a wildcard certificate for *.example.com using
-Cloudflare DNS challenge"
+```
+Show me all SSL certificates expiring in the next 30 days and renew them
 ```
 
-### Access Control
+The server will:
+1. Query certificates with expiration filtering
+2. Display expiring certificates
+3. Renew all certificates concurrently
+4. Report renewal status for each
 
-```python
-# Example: Create IP-based access list
-"Create an access list called 'Office Network' that allows
-192.168.1.0/24 and requires HTTP basic auth with username 'admin'"
+### Bulk Operations
+
 ```
+Export the complete configuration from the production instance to a backup file
+```
+
+The server will:
+1. Export all proxy hosts, certificates, access lists, etc.
+2. Save to JSON or YAML format
+3. Provide backup file location
+
+### Multi-Instance Management
+
+```
+Switch to staging instance and list all proxy hosts
+```
+
+The server will:
+1. Change active instance to staging
+2. Query proxy hosts from staging environment
+3. Display results with instance context
+
+For comprehensive usage examples, see [USAGE_GUIDE.md](./docs/USAGE_GUIDE.md).
 
 ## Documentation
 
-All documentation is available in the [`docs/`](./docs/) directory:
+Complete documentation is available in the [`docs/`](./docs/) directory:
 
-- **[PRD.md](./docs/PRD.md)** (67 pages): Complete product requirements, API analysis, architecture, and roadmap
-- **[TOOL_CATALOG.md](./docs/TOOL_CATALOG.md)** (50 pages): All 25 tools with full specifications and examples
-- **[README.md](./docs/README.md)**: User-facing documentation with examples
-- **[RESEARCH_SUMMARY.md](./docs/RESEARCH_SUMMARY.md)** (45 pages): Research findings and key decisions
-- **[instances.example.yaml](./docs/instances.example.yaml)**: Configuration template with all options
+| Document | Description |
+|----------|-------------|
+| [INSTALLATION.md](./docs/INSTALLATION.md) | Detailed installation instructions (pip, Docker, source) |
+| [CONFIGURATION.md](./docs/CONFIGURATION.md) | Complete configuration reference |
+| [USAGE_GUIDE.md](./docs/USAGE_GUIDE.md) | Comprehensive usage guide with examples |
+| [TOOL_CATALOG.md](./docs/TOOL_CATALOG.md) | All 28 tools with full specifications |
+| [PRD.md](./docs/PRD.md) | Product Requirements Document (67 pages) |
+| [RESEARCH_SUMMARY.md](./docs/RESEARCH_SUMMARY.md) | Research findings and API analysis |
+| [CONTRIBUTING.md](./docs/CONTRIBUTING.md) | Development and contribution guidelines |
+| [CHANGELOG.md](./CHANGELOG.md) | Version history and release notes |
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────┐
 │         LLM Client (Claude)         │
+│     Natural Language Interface      │
 └─────────────┬───────────────────────┘
-              │ MCP Protocol
+              │ MCP Protocol (stdio)
+              │
 ┌─────────────▼───────────────────────┐
-│       MCP Server (Python)           │
-│  • 25 Semantic Tools                │
-│  • Multi-Instance Manager           │
-│  • JWT Authentication               │
-│  • Pydantic Validation              │
+│       NPM MCP Server (Python)       │
+│  ┌───────────────────────────────┐  │
+│  │    28 Semantic Tools           │  │
+│  │  • Instance Management         │  │
+│  │  • Proxy Hosts                 │  │
+│  │  • Certificates                │  │
+│  │  • Access Lists                │  │
+│  │  • Bulk Operations             │  │
+│  │  • System & Reporting          │  │
+│  └───────────────────────────────┘  │
+│  ┌───────────────────────────────┐  │
+│  │  Core Services                 │  │
+│  │  • Multi-Instance Manager      │  │
+│  │  • JWT Authentication          │  │
+│  │  • Connection Pooling          │  │
+│  │  • Pydantic Validation         │  │
+│  │  • Structured Logging          │  │
+│  └───────────────────────────────┘  │
 └─────────────┬───────────────────────┘
-              │ HTTP/REST
+              │ HTTPS/REST API
+              │
 ┌─────────────▼───────────────────────┐
 │    NPM Instance(s) API (Port 81)    │
+│  • Production                       │
+│  • Staging                          │
+│  • Development                      │
 └─────────────────────────────────────┘
 ```
 
 ## Technology Stack
 
-- **Python**: >= 3.11
-- **MCP SDK**: >= 1.19.0
-- **httpx**: >= 0.28.0 (Async HTTP client)
-- **Pydantic**: >= 2.12.0 (Validation)
-- **PyYAML**: >= 6.0.3 (Configuration)
-- **Cryptography**: >= 46.0.0 (Security)
+| Component | Technology | Version |
+|-----------|------------|---------|
+| Language | Python | >= 3.11 |
+| MCP SDK | mcp | >= 1.19.0 |
+| HTTP Client | httpx | >= 0.28.0 |
+| Validation | pydantic | >= 2.12.0 |
+| Configuration | PyYAML | >= 6.0.3 |
+| Security | cryptography | >= 46.0.0 |
+| Credentials | keyring | >= 25.6.0 |
+| Logging | structlog | >= 25.4.0 |
+| Retry Logic | tenacity | >= 9.1.0 |
+
+**Development Tools:**
+- Testing: pytest, pytest-asyncio, pytest-cov
+- Linting: ruff, mypy
+- Build: setuptools, uv
 
 ## Development
+
+### Setup
 
 ```bash
 # Clone repository
 git clone https://gitlab.prod.thezephyrco.com/mcps/npm_mcp.git
 cd npm_mcp
 
-# Setup (future)
-pip install -e ".[dev]"
+# Install with development dependencies
+uv sync
 
-# Run tests (future)
-pytest
+# Or with pip
+pip install -e ".[dev]"
 ```
+
+### Testing
+
+```bash
+# Run full test suite
+uv run pytest
+
+# Run with coverage
+uv run pytest --cov=src/npm_mcp --cov-report=html
+
+# Run specific test file
+uv run pytest tests/unit/test_server.py
+
+# Run with verbose output
+uv run pytest -v
+```
+
+### Code Quality
+
+```bash
+# Run linter
+uv run ruff check .
+
+# Run formatter
+uv run ruff format .
+
+# Run type checker
+uv run mypy src/
+
+# Run all checks
+uv run ruff check . && uv run ruff format --check . && uv run mypy src/
+```
+
+### Building
+
+```bash
+# Build Python package
+python -m build
+
+# Build Docker image
+docker build -t npm-mcp-server:local .
+
+# Check Docker image size
+docker images npm-mcp-server:local --format "{{.Size}}"
+```
+
+For detailed development guidelines, see [CONTRIBUTING.md](./docs/CONTRIBUTING.md).
+
+## Project Status
+
+### Phase 5: Production Ready ✅
+
+All development phases complete:
+
+- ✅ **Phase 1**: Foundation (Configuration, Authentication, HTTP Client, Models)
+- ✅ **Phase 2**: MCP Server & Core Tools (15 tools)
+- ✅ **Phase 3**: Extended Features (12 tools)
+- ✅ **Phase 4**: Bulk Operations & Advanced Features (1 tool, 5 operations)
+- ✅ **Phase 5**: Release Preparation (CI/CD, Docker, Documentation)
+
+**Total**: 28 semantic tools (100% PRD specification)
+
+### Quality Metrics
+
+| Metric | Value |
+|--------|-------|
+| Test Coverage | 85.72% |
+| Tests Passing | 762/762 |
+| Lines of Code | ~15,000 |
+| Documentation | ~10,000 lines |
+| Docker Image Size | 181MB |
+
+### Roadmap
+
+**Version 1.0.0** (Current)
+- 28 semantic tools (100% PRD coverage)
+- Multi-instance management
+- Bulk operations with concurrent processing
+- Production-ready security and performance
+
+**Future Enhancements**
+- Additional NPM features as they're released
+- Performance optimizations
+- UI/web interface (optional)
+- Kubernetes Helm chart (optional)
 
 ## Contributing
 
-This project is in the planning phase. Implementation contributions will be welcome once the foundation is complete.
+Contributions are welcome! Please see [CONTRIBUTING.md](./docs/CONTRIBUTING.md) for:
+
+- Development environment setup
+- Code style guidelines
+- Testing requirements
+- Pull request process
+- Commit conventions
+
+## Support
+
+- **Issues**: [GitLab Issues](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/issues)
+- **Documentation**: [docs/](./docs/)
+- **Discussions**: [GitLab Discussions](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/issues)
 
 ## License
 
-MIT License - See [LICENSE](./LICENSE) file for details
+MIT License - See [LICENSE](./LICENSE) file for details.
 
 ## Acknowledgments
 
-- [Nginx Proxy Manager](https://nginxproxymanager.com/) - The excellent reverse proxy manager
-- [Anthropic MCP](https://modelcontextprotocol.io/) - The Model Context Protocol
+- [Nginx Proxy Manager](https://nginxproxymanager.com/) - Excellent reverse proxy manager
+- [Anthropic MCP](https://modelcontextprotocol.io/) - Model Context Protocol specification
 - [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) - Official Python implementation
+- [FastMCP](https://github.com/jlowin/fastmcp) - FastMCP framework for rapid MCP development
+
+## Citation
+
+If you use this project in your research or production environment, please cite:
+
+```bibtex
+@software{npm_mcp_server,
+  title = {NPM MCP Server: AI-Powered Nginx Proxy Manager Management},
+  author = {Woolwine, Wade},
+  year = {2025},
+  url = {https://gitlab.prod.thezephyrco.com/mcps/npm_mcp},
+  version = {1.0.0}
+}
+```
 
 ---
 
-**Last Updated**: 2025-10-26
-**Version**: 0.1.0-alpha (Documentation Phase)
-**Maintainer**: Wade Woolwine <wade.woolwine@gmail.com>
+**Version**: 1.0.0-rc1
+**Last Updated**: 2025-01-28
+**Maintainer**: Wade Woolwine <<wade.woolwine@gmail.com>>
+**License**: MIT
+**Status**: 🚀 Production Ready

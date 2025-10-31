@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "npm-mcp"
-version = "0.1.0-alpha"
-description = "A comprehensive MCP server for managing Nginx Proxy Manager instances"
+version = "1.0.0-rc1"
+description = "Production-ready MCP server for managing Nginx Proxy Manager instances via natural language"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -14,8 +14,9 @@ authors = [
 ]
 keywords = ["mcp", "nginx", "proxy", "manager", "llm", "ai"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

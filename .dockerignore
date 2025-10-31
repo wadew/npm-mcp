@@ -1,0 +1,97 @@
+# .dockerignore - Optimize Docker build by excluding unnecessary files
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Distribution / packaging
+.eggs/
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Testing
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.cover
+.hypothesis/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Linting
+.ruff_cache/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*.swn
+.DS_Store
+
+# Documentation (not needed in container)
+docs/
+*.md
+!README.md
+
+# Examples (not needed in container)
+examples/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# CI/CD
+.gitlab-ci.yml
+.github/
+
+# Claude Code project files
+.claude/
+
+# Test files (not needed in container)
+tests/
+
+# Configuration examples
+*.example.yaml
+instances.example.yaml
+
+# Temporary files
+*.tmp
+*.bak
+*.log
+
+# Build artifacts
+*.whl
+*.tar.gz
+
+# Coverage reports
+coverage.json
+.coverage.*
+
+# Lock files (uv.lock will be copied explicitly in Dockerfile)
+# Uncomment if you want to exclude it:
+# uv.lock
+
+# Environment variables (never copy secrets!)
+.env
+.env.*
+*.key
+*.pem
+*.crt

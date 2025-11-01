@@ -278,8 +278,7 @@ async def toggle_hosts(
             return {
                 "success": False,
                 "error": (
-                    "Either host_ids or filter (domain_pattern, "
-                    "enabled_only) must be provided"
+                    "Either host_ids or filter (domain_pattern, enabled_only) must be provided"
                 ),
             }
 

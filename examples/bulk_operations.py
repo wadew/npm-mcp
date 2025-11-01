@@ -303,9 +303,7 @@ async def main() -> None:
             print("Hosts that WOULD BE DELETED (DRY RUN):")
             for host in disabled_hosts[:3]:
                 print(f"  - {host.domain_names[0]} (ID: {host.id})")
-                created_date = datetime.fromtimestamp(host.created_on, UTC).strftime(
-                    "%Y-%m-%d"
-                )
+                created_date = datetime.fromtimestamp(host.created_on, UTC).strftime("%Y-%m-%d")
                 print(f"    Created: {created_date}")
             if len(disabled_hosts) > 3:
                 print(f"  ... and {len(disabled_hosts) - 3} more")

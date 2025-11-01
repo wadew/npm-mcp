@@ -282,7 +282,7 @@ class InstanceManager:
                     await temp_client.close()
                 except Exception as e:
                     # Client may already be closed, log at debug level
-                    self.logger.debug(
+                    logger.debug(
                         "temp_client_close_failed",
                         instance_name=instance_config.name,
                         error=str(e),
@@ -451,7 +451,7 @@ class InstanceManager:
                 await temp_client.close()
             except Exception as e:
                 # Client may already be closed, log at debug level
-                self.logger.debug(
+                logger.debug(
                     "temp_client_close_failed",
                     instance_name=instance_name,
                     error=str(e),

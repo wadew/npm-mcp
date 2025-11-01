@@ -288,6 +288,7 @@ security:pip-audit:
   <<: *cache_pull
   needs: []  # Run in parallel
   before_script:
+    - pip install --upgrade pip  # Fix GHSA-4xh5-x5gv-qwph vulnerability
     - pip install uv pip-audit
   script:
     - echo "Auditing Python dependencies for known vulnerabilities..."

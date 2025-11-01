@@ -280,8 +280,13 @@ class InstanceManager:
                 # Always close temp client (if not already closed)
                 try:
                     await temp_client.close()
-                except Exception:
-                    pass  # Already closed
+                except Exception as e:
+                    # Client may already be closed, log at debug level
+                    self.logger.debug(
+                        "temp_client_close_failed",
+                        instance_name=instance_name,
+                        error=str(e),
+                    )
 
         # Add instance to config
         self.config.instances.append(instance_config)
@@ -444,8 +449,13 @@ class InstanceManager:
             # Always close the temp client
             try:
                 await temp_client.close()
-            except Exception:
-                pass  # Ignore close errors
+            except Exception as e:
+                # Client may already be closed, log at debug level
+                self.logger.debug(
+                    "temp_client_close_failed",
+                    instance_name=instance_name,
+                    error=str(e),
+                )
 
     async def cleanup(self) -> None:
         """

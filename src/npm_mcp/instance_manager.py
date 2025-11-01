@@ -284,7 +284,7 @@ class InstanceManager:
                     # Client may already be closed, log at debug level
                     self.logger.debug(
                         "temp_client_close_failed",
-                        instance_name=instance_name,
+                        instance_name=instance_config.name,
                         error=str(e),
                     )
 

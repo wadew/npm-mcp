@@ -28,7 +28,6 @@ import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import List
 
 # Add src to path for development
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -53,7 +52,7 @@ def match_pattern(text: str, pattern: str) -> bool:
     return bool(re.match(f"^{regex_pattern}$", text, re.IGNORECASE))
 
 
-def filter_by_domain_pattern(hosts: List[ProxyHost], pattern: str) -> List[ProxyHost]:
+def filter_by_domain_pattern(hosts: list[ProxyHost], pattern: str) -> list[ProxyHost]:
     """Filter proxy hosts by domain pattern."""
     return [
         host
@@ -62,15 +61,13 @@ def filter_by_domain_pattern(hosts: List[ProxyHost], pattern: str) -> List[Proxy
     ]
 
 
-def filter_by_expiration(certificates: List[Certificate], days: int) -> List[Certificate]:
+def filter_by_expiration(certificates: list[Certificate], days: int) -> list[Certificate]:
     """Filter certificates expiring within specified days."""
     cutoff_ts = int((datetime.now() + timedelta(days=days)).timestamp())
     now_ts = int(datetime.now().timestamp())
 
     return [
-        cert
-        for cert in certificates
-        if cert.expires_on and now_ts < cert.expires_on <= cutoff_ts
+        cert for cert in certificates if cert.expires_on and now_ts < cert.expires_on <= cutoff_ts
     ]
 
 
@@ -109,7 +106,7 @@ async def main() -> None:
         all_certs = await npm_client.list_certificates()
         all_lists = await npm_client.list_access_lists()
 
-        print(f"Loaded resources:")
+        print("Loaded resources:")
         print(f"  - Proxy hosts: {len(all_hosts)}")
         print(f"  - Certificates: {len(all_certs)}")
         print(f"  - Access lists: {len(all_lists)}")
@@ -200,8 +197,7 @@ async def main() -> None:
         prod_ssl_hosts = [
             h
             for h in all_hosts
-            if h.certificate_id is not None
-            and any("prod" in domain for domain in h.domain_names)
+            if h.certificate_id is not None and any("prod" in domain for domain in h.domain_names)
         ]
 
         print(f"Production hosts with SSL: {len(prod_ssl_hosts)}")
@@ -213,8 +209,7 @@ async def main() -> None:
         staging_no_ssl = [
             h
             for h in all_hosts
-            if h.certificate_id is None
-            and any("staging" in domain for domain in h.domain_names)
+            if h.certificate_id is None and any("staging" in domain for domain in h.domain_names)
         ]
 
         print(f"Staging hosts WITHOUT SSL: {len(staging_no_ssl)}")

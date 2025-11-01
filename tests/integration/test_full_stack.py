@@ -56,14 +56,14 @@ settings:
             url="http://npm.example.com:81/api/tokens",
             method="POST",
             json={
-                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",
+                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",  # noqa: E501
                 "expires": "2025-12-31T23:59:59Z",
             },
         )
 
         # Act: Load config and authenticate
-        config_loader = ConfigLoader(config_file)
-        config = config_loader.load()
+        config_loader = ConfigLoader()
+        config = config_loader.load_from_file(config_file)
 
         auth_manager = AuthManager(config)
         token = await auth_manager.get_valid_token("test-npm")
@@ -71,9 +71,6 @@ settings:
         # Assert: Token received and valid
         assert token is not None
         assert token.startswith("eyJ")
-
-        # Cleanup
-        await auth_manager.close()
 
 
 @pytest.mark.integration
@@ -110,7 +107,7 @@ class TestFullStackDataFlow:
             url="http://npm.example.com:81/api/tokens",
             method="POST",
             json={
-                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",
+                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",  # noqa: E501
                 "expires": "2025-12-31T23:59:59Z",
             },
         )
@@ -169,8 +166,6 @@ class TestFullStackDataFlow:
         assert proxy_host.enabled is True
 
         # Cleanup
-        await client.close()
-        await auth_manager.close()
 
     @pytest.mark.asyncio
     @pytest.mark.httpx_mock(can_send_already_matched_responses=True)
@@ -202,7 +197,7 @@ class TestFullStackDataFlow:
             url="http://npm.example.com:81/api/tokens",
             method="POST",
             json={
-                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",
+                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",  # noqa: E501
                 "expires": "2025-12-31T23:59:59Z",
             },
         )
@@ -250,8 +245,6 @@ class TestFullStackDataFlow:
         assert user.is_disabled is False
 
         # Cleanup
-        await client.close()
-        await auth_manager.close()
 
 
 @pytest.mark.integration
@@ -290,7 +283,7 @@ class TestTokenCaching:
             url="http://npm.example.com:81/api/tokens",
             method="POST",
             json={
-                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",
+                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",  # noqa: E501
                 "expires": "2025-12-31T23:59:59Z",
             },
         )
@@ -320,8 +313,6 @@ class TestTokenCaching:
         assert response2.status_code == 200
 
         # Cleanup
-        await client.close()
-        await auth_manager.close()
 
 
 @pytest.mark.integration
@@ -370,7 +361,6 @@ class TestErrorPropagation:
         assert exc_info.value.response.status_code == 401
 
         # Cleanup
-        await auth_manager.close()
 
     @pytest.mark.asyncio
     @pytest.mark.httpx_mock(can_send_already_matched_responses=True)
@@ -402,7 +392,7 @@ class TestErrorPropagation:
             url="http://npm.example.com:81/api/tokens",
             method="POST",
             json={
-                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",
+                "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE5OTk5OTk5OTl9.test",  # noqa: E501
                 "expires": "2025-12-31T23:59:59Z",
             },
         )
@@ -419,10 +409,10 @@ class TestErrorPropagation:
         auth_manager = AuthManager(config)
         client = NPMClient(instance_config=instance, auth_manager=auth_manager)
 
-        # Assert: Request returns 404
-        response = await client.get("/api/nginx/proxy-hosts/999")
-        assert response.status_code == 404
+        # Assert: Request raises HTTPStatusError with 404
+        with pytest.raises(httpx.HTTPStatusError) as exc_info:
+            await client.get("/api/nginx/proxy-hosts/999")
+
+        assert exc_info.value.response.status_code == 404
 
         # Cleanup
-        await client.close()
-        await auth_manager.close()

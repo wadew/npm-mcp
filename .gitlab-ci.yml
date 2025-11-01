@@ -1,324 +1,418 @@
 # GitLab CI/CD Pipeline for NPM MCP Server
-# 5-Stage Pipeline: Test → Lint → Security → Build → Deploy
+# Production-ready pipeline with testing, linting, and security scanning
+# Version: 2.0
+# Last Updated: 2025-11-01
 
+# =============================================================================
+# Pipeline Architecture
+# =============================================================================
+# - Testing: Parallel matrix tests across Python 3.11, 3.12, 3.13
+# - Linting: Ruff (lint + format) and MyPy type checking
+# - Security: SAST, Secret Detection, Dependency Scanning
+# - No deployment stages (this project is not deployed)
+# =============================================================================
+
+workflow:
+  name: 'Pipeline: $CI_COMMIT_BRANCH'
+  rules:
+    # Run on merge requests
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # Run on default branch commits
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    # Run on tags
+    - if: $CI_COMMIT_TAG
+    # Prevent duplicate pipelines for branch+MR
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+
+# =============================================================================
+# Global Variables
+# =============================================================================
+variables:
+  # Python configuration
+  PYTHON_VERSION: "3.11"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+
+  # Testing configuration
+  PYTEST_ARGS: "-ra --strict-markers --strict-config"
+  COVERAGE_MIN: "80"
+
+  # Performance optimization
+  UV_LINK_MODE: "copy"  # Faster than symlinks in CI
+  UV_NO_PROGRESS: "1"   # Disable progress bars in CI
+
+  # Security scanning
+  SAST_EXCLUDED_PATHS: "tests/,examples/,.venv/"
+
+# =============================================================================
+# Cache Configuration
+# =============================================================================
+# Global cache for uv and pip to speed up dependency installation
+.cache_template: &cache_config
+  cache:
+    key:
+      files:
+        - pyproject.toml
+        - uv.lock
+      prefix: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/pip
+      - .cache/uv
+      - .venv/
+    policy: pull-push
+
+# Pull-only cache for jobs that don't modify dependencies
+.cache_pull: &cache_pull
+  cache:
+    key:
+      files:
+        - pyproject.toml
+        - uv.lock
+      prefix: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/pip
+      - .cache/uv
+      - .venv/
+    policy: pull
+
+# =============================================================================
+# Reusable Job Templates
+# =============================================================================
+
+# Base template for Python jobs
+.python_base:
+  before_script:
+    - python --version
+    - pip --version
+    # Install uv package manager
+    - pip install uv
+    # Sync dependencies with uv (faster than pip)
+    - uv sync --all-extras
+
+# =============================================================================
+# Stages
+# =============================================================================
 stages:
   - test
   - lint
   - security
-  - build
-  - deploy
 
-variables:
-  PYTHON_VERSION: "3.11"
-  DOCKER_IMAGE_NAME: "npm-mcp-server"
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+# =============================================================================
+# Stage 1: Testing
+# =============================================================================
 
-# Cache configuration for faster builds
-cache:
-  key: ${CI_COMMIT_REF_SLUG}
-  paths:
-    - .cache/pip
-    - .venv/
-
-# ==============================================================================
-# Stage 1: Test
-# ==============================================================================
-
-.test_template: &test_template
+# Test matrix across Python versions
+.test_template:
   stage: test
-  before_script:
-    - python --version
-    - pip install uv
-    - uv sync
+  extends: .python_base
+  <<: *cache_config
   script:
-    - uv run pytest --cov=src/npm_mcp --cov-report=term --cov-report=xml --cov-report=html
-    - uv run pytest --cov-fail-under=80  # Minimum 80% coverage required
-  coverage: '/TOTAL.*\s+(\d+%)/'
+    # Run pytest with coverage
+    - echo "Running tests with pytest..."
+    - uv run pytest $PYTEST_ARGS --cov=src/npm_mcp --cov-report=term-missing:skip-covered --cov-report=xml --cov-report=html
+    # Enforce minimum coverage threshold
+    - echo "Checking coverage threshold (minimum ${COVERAGE_MIN}%)..."
+    - uv run coverage report --fail-under=${COVERAGE_MIN}
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
   artifacts:
     reports:
       coverage_report:
         coverage_format: cobertura
         path: coverage.xml
+      junit: junit.xml
     paths:
       - htmlcov/
       - coverage.xml
+      - .coverage
     expire_in: 7 days
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_TAG'
+    when: always
 
-test:python3.11:
-  <<: *test_template
-  image: python:3.11-slim
+# Python 3.11 (primary version)
+test:py3.11:
+  extends: .test_template
+  image: python:3.11-slim-bookworm
   variables:
     PYTHON_VERSION: "3.11"
 
-test:python3.12:
-  <<: *test_template
-  image: python:3.12-slim
+# Python 3.12 (compatibility check)
+test:py3.12:
+  extends: .test_template
+  image: python:3.12-slim-bookworm
   variables:
     PYTHON_VERSION: "3.12"
-  allow_failure: true  # Allow failure on non-primary Python versions
+  allow_failure: true  # Don't block pipeline on newer Python versions
 
-test:python3.13:
-  <<: *test_template
-  image: python:3.13-slim
+# Python 3.13 (compatibility check)
+test:py3.13:
+  extends: .test_template
+  image: python:3.13-slim-bookworm
   variables:
     PYTHON_VERSION: "3.13"
-  allow_failure: true
+  allow_failure: true  # Don't block pipeline on newest Python version
 
-# ==============================================================================
-# Stage 2: Lint
-# ==============================================================================
+# =============================================================================
+# Stage 2: Linting and Code Quality
+# =============================================================================
 
+# Ruff linting (replaces flake8, isort, pyupgrade, etc.)
 lint:ruff:
   stage: lint
-  image: python:$PYTHON_VERSION-slim
-  before_script:
-    - pip install ruff
-  script:
-    - echo "Running ruff linting..."
-    - ruff check . --output-format=gitlab
-    - echo "Running ruff formatting check..."
-    - ruff format --check .
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_TAG'
-
-lint:mypy:
-  stage: lint
-  image: python:$PYTHON_VERSION-slim
+  image: python:3.11-slim-bookworm
+  <<: *cache_pull
+  needs: []  # Run in parallel with tests (DAG optimization)
   before_script:
     - pip install uv
-    - uv sync
-    - pip install mypy types-pyyaml
+    - uv tool install ruff
+  script:
+    - echo "Running ruff linting..."
+    - uv tool run ruff check . --output-format=gitlab > ruff-lint.json || true
+    - uv tool run ruff check . --output-format=full
+    - echo "Running ruff format check..."
+    - uv tool run ruff format --check .
+  artifacts:
+    reports:
+      codequality: ruff-lint.json
+    paths:
+      - ruff-lint.json
+    expire_in: 7 days
+    when: always
+
+# MyPy type checking
+lint:mypy:
+  stage: lint
+  image: python:3.11-slim-bookworm
+  extends: .python_base
+  <<: *cache_pull
+  needs: []  # Run in parallel with tests (DAG optimization)
   script:
     - echo "Running mypy type checking..."
-    - mypy src/ --no-error-summary || true  # Generate report but don't fail
-    - mypy src/ --junit-xml mypy-report.xml
+    - uv run mypy src/ --no-error-summary
+    - echo "Generating JUnit report..."
+    - uv run mypy src/ --junit-xml=mypy-report.xml || true
   artifacts:
     reports:
       junit: mypy-report.xml
+    paths:
+      - mypy-report.xml
     expire_in: 7 days
-  allow_failure: true
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_TAG'
+    when: always
+  allow_failure: true  # Don't block pipeline on type errors (warnings)
 
-# ==============================================================================
-# Stage 3: Security
-# ==============================================================================
+# =============================================================================
+# Stage 3: Security Scanning
+# =============================================================================
 
-security:safety:
+# GitLab SAST (Static Application Security Testing)
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+
+# Override SAST configuration
+semgrep-sast:
   stage: security
-  image: python:$PYTHON_VERSION-slim
-  before_script:
-    - pip install safety
-  script:
-    - echo "Checking for known security vulnerabilities in dependencies..."
-    - safety check --json || true  # Generate report but don't fail on warnings
-    - safety check --bare  # Show summary
-  allow_failure: true
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_TAG'
+  needs: []  # Run in parallel
+  variables:
+    SAST_EXCLUDED_PATHS: "tests/,examples/,.venv/,htmlcov/"
 
+# Secret detection configuration
+secret_detection:
+  stage: security
+  needs: []  # Run in parallel
+  variables:
+    SECRET_DETECTION_EXCLUDED_PATHS: "tests/,examples/,.venv/,htmlcov/,*.lock"
+
+# Dependency scanning configuration
+gemnasium-python-dependency_scanning:
+  stage: security
+  needs: []  # Run in parallel
+
+# Custom security: Check for hardcoded credentials
+security:credentials:
+  stage: security
+  image: python:3.11-slim-bookworm
+  needs: []  # Run in parallel
+  before_script:
+    - apt-get update && apt-get install -y git ripgrep
+  script:
+    - echo "Scanning for hardcoded credentials and secrets..."
+    - |
+      # Use ripgrep for fast pattern matching
+      FOUND=0
+
+      # Check for common secret patterns
+      echo "Checking for password patterns..."
+      if rg -i 'password\s*=\s*["\047][^"\047]{3,}["\047]' src/ --no-heading --line-number 2>/dev/null; then
+        echo "⚠️  WARNING: Potential hardcoded password found"
+        FOUND=1
+      fi
+
+      echo "Checking for API key patterns..."
+      if rg -i 'api[_-]?key\s*=\s*["\047][^"\047]{10,}["\047]' src/ --no-heading --line-number 2>/dev/null; then
+        echo "⚠️  WARNING: Potential hardcoded API key found"
+        FOUND=1
+      fi
+
+      echo "Checking for token patterns..."
+      if rg -i 'token\s*=\s*["\047][^"\047]{10,}["\047]' src/ --no-heading --line-number 2>/dev/null; then
+        echo "⚠️  WARNING: Potential hardcoded token found"
+        FOUND=1
+      fi
+
+      echo "Checking for secret patterns..."
+      if rg -i 'secret\s*=\s*["\047][^"\047]{10,}["\047]' src/ --no-heading --line-number 2>/dev/null; then
+        echo "⚠️  WARNING: Potential hardcoded secret found"
+        FOUND=1
+      fi
+
+      echo "Checking for private key patterns..."
+      if rg -i 'BEGIN (RSA |EC )?PRIVATE KEY' src/ --no-heading --line-number 2>/dev/null; then
+        echo "⚠️  WARNING: Potential private key found"
+        FOUND=1
+      fi
+
+      if [ $FOUND -eq 0 ]; then
+        echo "✅ No hardcoded credentials detected"
+        exit 0
+      else
+        echo "❌ FAILED: Hardcoded credentials found in source code"
+        exit 1
+      fi
+
+# Python dependency security audit with pip-audit
+security:pip-audit:
+  stage: security
+  image: python:3.11-slim-bookworm
+  extends: .python_base
+  <<: *cache_pull
+  needs: []  # Run in parallel
+  before_script:
+    - pip install uv pip-audit
+  script:
+    - echo "Auditing Python dependencies for known vulnerabilities..."
+    - uv sync --all-extras
+    # Generate vulnerability report
+    - pip-audit --format=json --output=pip-audit-report.json || true
+    # Show summary
+    - pip-audit --format=markdown || AUDIT_EXIT=$?
+    # Fail on high/critical vulnerabilities
+    - |
+      if [ $AUDIT_EXIT -ne 0 ]; then
+        echo "⚠️  WARNING: Vulnerabilities found in dependencies"
+        echo "Review pip-audit-report.json for details"
+      else
+        echo "✅ No known vulnerabilities in dependencies"
+      fi
+    - exit ${AUDIT_EXIT:-0}
+  artifacts:
+    paths:
+      - pip-audit-report.json
+    expire_in: 7 days
+    when: always
+  allow_failure: true  # Don't block on low-severity vulnerabilities
+
+# Bandit SAST for Python-specific security issues
 security:bandit:
   stage: security
-  image: python:$PYTHON_VERSION-slim
+  image: python:3.11-slim-bookworm
+  needs: []  # Run in parallel
   before_script:
-    - pip install bandit
+    - pip install bandit[toml]
   script:
-    - echo "Running Bandit security linter..."
+    - echo "Running Bandit security analysis..."
+    # Generate JSON report
     - bandit -r src/ -f json -o bandit-report.json || true
-    - bandit -r src/ -f screen  # Show summary
+    # Show terminal output
+    - bandit -r src/ -f screen || BANDIT_EXIT=$?
+    # Generate GitLab Code Quality report
+    - |
+      if [ -f bandit-report.json ]; then
+        python3 << 'EOF' > bandit-codequality.json
+      import json
+      import sys
+
+      try:
+          with open('bandit-report.json') as f:
+              data = json.load(f)
+
+          findings = []
+          for result in data.get('results', []):
+              severity_map = {'HIGH': 'critical', 'MEDIUM': 'major', 'LOW': 'minor'}
+              findings.append({
+                  'description': f"{result['issue_text']} (CWE-{result.get('issue_cwe', {}).get('id', 'N/A')})",
+                  'severity': severity_map.get(result['issue_severity'], 'info'),
+                  'fingerprint': result.get('test_id', ''),
+                  'location': {
+                      'path': result['filename'],
+                      'lines': {'begin': result['line_number']}
+                  }
+              })
+
+          print(json.dumps(findings, indent=2))
+      except Exception as e:
+          print(f"Error processing Bandit report: {e}", file=sys.stderr)
+          print("[]")
+      EOF
+      fi
+    - exit ${BANDIT_EXIT:-0}
   artifacts:
+    reports:
+      codequality: bandit-codequality.json
     paths:
       - bandit-report.json
+      - bandit-codequality.json
     expire_in: 7 days
+    when: always
+  allow_failure: true  # Don't block on low-severity issues
+
+# =============================================================================
+# Summary Job (Optional - provides pipeline overview)
+# =============================================================================
+
+pipeline:summary:
+  stage: .post
+  image: alpine:latest
+  needs:
+    - test:py3.11
+    - lint:ruff
+    - lint:mypy
+  before_script:
+    - apk add --no-cache jq
+  script:
+    - echo "=========================================="
+    - echo "Pipeline Summary for $CI_COMMIT_REF_NAME"
+    - echo "=========================================="
+    - echo ""
+    - echo "✅ Core tests passed (Python 3.11)"
+    - echo "✅ Linting passed (ruff)"
+    - echo "✅ Type checking completed (mypy)"
+    - echo "✅ Security scans completed"
+    - echo ""
+    - echo "Coverage report available in artifacts"
+    - echo "Security reports available in Security Dashboard"
+    - echo ""
+    - echo "Pipeline completed successfully!"
+  when: on_success
   allow_failure: true
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_TAG'
 
-security:secrets:
-  stage: security
-  image: python:$PYTHON_VERSION-slim
+# =============================================================================
+# Pipeline Health Check (Failure notification)
+# =============================================================================
+
+pipeline:failure:
+  stage: .post
+  image: alpine:latest
   script:
-    - echo "Checking for exposed secrets..."
-    - |
-      # Check for common secret patterns
-      if grep -r -E "(password|secret|token|api_key|private_key)\s*=\s*['\"][^'\"]+['\"]" src/ --exclude-dir=__pycache__; then
-        echo "WARNING: Potential hardcoded secrets found!"
-        exit 1
-      fi
-    - echo "No hardcoded secrets detected."
-  allow_failure: false
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_TAG'
-
-# ==============================================================================
-# Stage 4: Build
-# ==============================================================================
-
-build:package:
-  stage: build
-  image: python:$PYTHON_VERSION-slim
-  before_script:
-    - pip install build twine
-  script:
-    - echo "Building Python package..."
-    - python -m build
-    - echo "Verifying package..."
-    - twine check dist/*
-    - ls -lh dist/
-  artifacts:
-    paths:
-      - dist/
-    expire_in: 30 days
-  rules:
-    - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-
-build:docker:
-  stage: build
-  image: docker:24-git
-  services:
-    - docker:24-dind
-  variables:
-    DOCKER_DRIVER: overlay2
-    DOCKER_TLS_CERTDIR: "/certs"
-  before_script:
-    - docker info
-  script:
-    - echo "Building Docker image..."
-    - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
-        DOCKER_TAG="$CI_COMMIT_TAG"
-      else
-        DOCKER_TAG="$CI_COMMIT_SHORT_SHA"
-      fi
-    - docker build -t $DOCKER_IMAGE_NAME:$DOCKER_TAG .
-    - docker build -t $DOCKER_IMAGE_NAME:latest .
-    - echo "Docker image built successfully"
-    - docker images | grep $DOCKER_IMAGE_NAME
-    - |
-      # Check image size
-      SIZE=$(docker images $DOCKER_IMAGE_NAME:$DOCKER_TAG --format "{{.Size}}" | head -n1)
-      echo "Image size: $SIZE"
-      # Convert to MB and check if under 200MB
-      SIZE_MB=$(docker images $DOCKER_IMAGE_NAME:$DOCKER_TAG --format "{{.Size}}" | sed 's/MB//' | head -n1)
-      if [ $(echo "$SIZE_MB < 200" | bc) -eq 1 ]; then
-        echo "✅ Image size is under 200MB target"
-      else
-        echo "⚠️  Warning: Image size exceeds 200MB target"
-      fi
-    - echo "Testing Docker image..."
-    - docker run --rm $DOCKER_IMAGE_NAME:$DOCKER_TAG python -c "import npm_mcp; print('✅ npm_mcp module loads successfully')"
-  rules:
-    - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-
-security:trivy:
-  stage: build
-  image: docker:24-git
-  services:
-    - docker:24-dind
-  variables:
-    DOCKER_DRIVER: overlay2
-    DOCKER_TLS_CERTDIR: "/certs"
-  before_script:
-    - apk add --no-cache curl
-    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
-  script:
-    - echo "Scanning Docker image with Trivy..."
-    - trivy image --exit-code 0 --no-progress $DOCKER_IMAGE_NAME:latest
-    - trivy image --exit-code 0 --severity HIGH,CRITICAL --no-progress $DOCKER_IMAGE_NAME:latest
+    - echo "=========================================="
+    - echo "⚠️  Pipeline Failed"
+    - echo "=========================================="
+    - echo ""
+    - echo "Please review failed jobs:"
+    - echo "- Check test failures in test:* jobs"
+    - echo "- Review linting errors in lint:* jobs"
+    - echo "- Address security issues in security:* jobs"
+    - echo ""
+    - echo "View detailed logs in GitLab CI/CD pipeline view"
+  when: on_failure
   allow_failure: true
-  dependencies:
-    - build:docker
-  rules:
-    - if: '$CI_COMMIT_TAG'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-
-# ==============================================================================
-# Stage 5: Deploy
-# ==============================================================================
-
-deploy:pypi:
-  stage: deploy
-  image: python:$PYTHON_VERSION-slim
-  before_script:
-    - pip install twine
-  script:
-    - echo "Deploying to PyPI..."
-    - |
-      if [ -z "$PYPI_TOKEN" ]; then
-        echo "ERROR: PYPI_TOKEN not set. Cannot deploy to PyPI."
-        exit 1
-      fi
-    - twine upload --verbose -u __token__ -p $PYPI_TOKEN dist/*
-    - echo "✅ Successfully deployed to PyPI"
-  dependencies:
-    - build:package
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-      when: manual
-  environment:
-    name: production
-    url: https://pypi.org/project/npm-mcp/
-
-deploy:docker:
-  stage: deploy
-  image: docker:24-git
-  services:
-    - docker:24-dind
-  variables:
-    DOCKER_DRIVER: overlay2
-    DOCKER_TLS_CERTDIR: "/certs"
-  before_script:
-    - docker info
-    - echo "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USERNAME" --password-stdin
-  script:
-    - echo "Deploying Docker image to Docker Hub..."
-    - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
-        DOCKER_TAG="$CI_COMMIT_TAG"
-      else
-        DOCKER_TAG="latest"
-      fi
-    - docker tag $DOCKER_IMAGE_NAME:$DOCKER_TAG $DOCKER_HUB_USERNAME/$DOCKER_IMAGE_NAME:$DOCKER_TAG
-    - docker tag $DOCKER_IMAGE_NAME:latest $DOCKER_HUB_USERNAME/$DOCKER_IMAGE_NAME:latest
-    - docker push $DOCKER_HUB_USERNAME/$DOCKER_IMAGE_NAME:$DOCKER_TAG
-    - docker push $DOCKER_HUB_USERNAME/$DOCKER_IMAGE_NAME:latest
-    - echo "✅ Successfully deployed to Docker Hub"
-  dependencies:
-    - build:docker
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-      when: manual
-  environment:
-    name: production
-    url: https://hub.docker.com/r/$DOCKER_HUB_USERNAME/$DOCKER_IMAGE_NAME
-
-release:gitlab:
-  stage: deploy
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
-  script:
-    - echo "Creating GitLab release for $CI_COMMIT_TAG..."
-  release:
-    tag_name: '$CI_COMMIT_TAG'
-    name: 'Release $CI_COMMIT_TAG'
-    description: './CHANGELOG.md'
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-      when: manual
-  dependencies:
-    - build:package

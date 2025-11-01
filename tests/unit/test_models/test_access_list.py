@@ -297,12 +297,14 @@ class TestAccessListSerialization:
 
     def test_model_validate_from_json_string(self):
         """Test creating AccessList from JSON string."""
-        json_str = json.dumps({
-            "name": "Office Network",
-            "items": [
-                {"directive": "allow", "address": "192.168.1.0/24"},
-            ],
-        })
+        json_str = json.dumps(
+            {
+                "name": "Office Network",
+                "items": [
+                    {"directive": "allow", "address": "192.168.1.0/24"},
+                ],
+            }
+        )
 
         access_list = AccessList.model_validate_json(json_str)
 

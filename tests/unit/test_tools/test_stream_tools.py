@@ -13,7 +13,7 @@ Test Coverage:
 - Integration with InstanceManager and NPM client
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -53,8 +53,8 @@ def sample_stream_tcp() -> dict[str, Any]:
         "udp_forwarding": False,
         "enabled": True,
         "certificate_id": None,
-        "created_on": datetime.now().isoformat(),
-        "modified_on": datetime.now().isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
+        "modified_on": datetime.now(UTC).isoformat(),
         "meta": {},
     }
 
@@ -71,7 +71,7 @@ def sample_stream_udp() -> dict[str, Any]:
         "udp_forwarding": True,
         "enabled": True,
         "certificate_id": None,
-        "created_on": datetime.now().isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
         "meta": {},
     }
 
@@ -88,7 +88,7 @@ def sample_stream_both() -> dict[str, Any]:
         "udp_forwarding": True,
         "enabled": True,
         "certificate_id": None,
-        "created_on": datetime.now().isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
         "meta": {},
     }
 
@@ -105,7 +105,7 @@ def sample_stream_disabled() -> dict[str, Any]:
         "udp_forwarding": False,
         "enabled": False,
         "certificate_id": None,
-        "created_on": datetime.now().isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
         "meta": {},
     }
 
@@ -127,9 +127,7 @@ class TestListStreams:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[sample_stream_tcp])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context)
 
@@ -152,9 +150,7 @@ class TestListStreams:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[sample_stream_tcp, sample_stream_udp])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context)
 
@@ -178,9 +174,7 @@ class TestListStreams:
         mock_client.get = AsyncMock(
             return_value=[sample_stream_tcp, sample_stream_udp, sample_stream_both]
         )
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context, protocol="tcp")
 
@@ -205,9 +199,7 @@ class TestListStreams:
         mock_client.get = AsyncMock(
             return_value=[sample_stream_tcp, sample_stream_udp, sample_stream_both]
         )
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context, protocol="udp")
 
@@ -228,12 +220,8 @@ class TestListStreams:
         from npm_mcp.tools.stream import npm_list_streams
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            return_value=[sample_stream_tcp, sample_stream_disabled]
-        )
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.get = AsyncMock(return_value=[sample_stream_tcp, sample_stream_disabled])
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context, enabled_only=True)
 
@@ -252,9 +240,7 @@ class TestListStreams:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context)
 
@@ -272,9 +258,7 @@ class TestListStreams:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[sample_stream_tcp])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context, instance_name="production")
 
@@ -290,9 +274,7 @@ class TestListStreams:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(side_effect=Exception("API Error"))
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_list_streams(mock_mcp_context)
 
@@ -318,9 +300,7 @@ class TestManageStreamCreate:
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=sample_stream_tcp)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_manage_stream(
             mock_mcp_context,
@@ -346,9 +326,7 @@ class TestManageStreamCreate:
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=sample_stream_udp)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_manage_stream(
             mock_mcp_context,
@@ -364,9 +342,7 @@ class TestManageStreamCreate:
         assert result["stream"]["udp_forwarding"] is True
 
     @pytest.mark.asyncio
-    async def test_create_missing_parameters(
-        self, mock_mcp_context: MagicMock
-    ):
+    async def test_create_missing_parameters(self, mock_mcp_context: MagicMock):
         """Test create with missing required parameters."""
         from npm_mcp.tools.stream import npm_manage_stream
 
@@ -384,9 +360,7 @@ class TestManageStreamCreate:
         assert "forwarding_host" in result["error"].lower()
 
     @pytest.mark.asyncio
-    async def test_create_invalid_port(
-        self, mock_mcp_context: MagicMock
-    ):
+    async def test_create_invalid_port(self, mock_mcp_context: MagicMock):
         """Test create with invalid port number."""
         from npm_mcp.tools.stream import npm_manage_stream
 
@@ -424,9 +398,7 @@ class TestManageStreamUpdate:
         updated["forwarding_port"] = 3307
         mock_client = AsyncMock()
         mock_client.put = AsyncMock(return_value=updated)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_manage_stream(
             mock_mcp_context,
@@ -440,9 +412,7 @@ class TestManageStreamUpdate:
         assert result["stream"]["forwarding_port"] == 3307
 
     @pytest.mark.asyncio
-    async def test_update_missing_stream_id(
-        self, mock_mcp_context: MagicMock
-    ):
+    async def test_update_missing_stream_id(self, mock_mcp_context: MagicMock):
         """Test update without stream_id."""
         from npm_mcp.tools.stream import npm_manage_stream
 
@@ -465,17 +435,13 @@ class TestManageStreamDelete:
     """Test suite for npm_manage_stream DELETE operation."""
 
     @pytest.mark.asyncio
-    async def test_delete_stream(
-        self, mock_mcp_context: MagicMock, mock_server_context: MagicMock
-    ):
+    async def test_delete_stream(self, mock_mcp_context: MagicMock, mock_server_context: MagicMock):
         """Test deleting a stream."""
         from npm_mcp.tools.stream import npm_manage_stream
 
         mock_client = AsyncMock()
         mock_client.delete = AsyncMock(return_value={})
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_manage_stream(
             mock_mcp_context,
@@ -506,9 +472,7 @@ class TestManageStreamEnableDisable:
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=sample_stream_tcp)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_manage_stream(
             mock_mcp_context,
@@ -522,16 +486,17 @@ class TestManageStreamEnableDisable:
 
     @pytest.mark.asyncio
     async def test_disable_stream(
-        self, mock_mcp_context: MagicMock, mock_server_context: MagicMock, sample_stream_disabled: dict
+        self,
+        mock_mcp_context: MagicMock,
+        mock_server_context: MagicMock,
+        sample_stream_disabled: dict,
     ):
         """Test disabling a stream."""
         from npm_mcp.tools.stream import npm_manage_stream
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=sample_stream_disabled)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_manage_stream(
             mock_mcp_context,
@@ -553,9 +518,7 @@ class TestManageStreamErrors:
     """Test suite for npm_manage_stream error handling."""
 
     @pytest.mark.asyncio
-    async def test_invalid_operation(
-        self, mock_mcp_context: MagicMock
-    ):
+    async def test_invalid_operation(self, mock_mcp_context: MagicMock):
         """Test handling invalid operation."""
         from npm_mcp.tools.stream import npm_manage_stream
 
@@ -569,17 +532,13 @@ class TestManageStreamErrors:
         assert "operation" in result["error"].lower()
 
     @pytest.mark.asyncio
-    async def test_api_error(
-        self, mock_mcp_context: MagicMock, mock_server_context: MagicMock
-    ):
+    async def test_api_error(self, mock_mcp_context: MagicMock, mock_server_context: MagicMock):
         """Test handling API errors."""
         from npm_mcp.tools.stream import npm_manage_stream
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(side_effect=Exception("Port in use"))
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         result = await npm_manage_stream(
             mock_mcp_context,
@@ -593,3 +552,62 @@ class TestManageStreamErrors:
 
         assert result["success"] is False
         assert "Port in use" in result["error"]
+
+
+class TestStreamToolsAdditionalCoverage:
+    """Additional tests to achieve 80% coverage for stream tools."""
+
+    @pytest.mark.asyncio
+    async def test_create_stream_missing_incoming_port(self, mock_mcp_context):
+        """Test creating stream without incoming_port."""
+        from npm_mcp.tools import stream
+
+        # Act
+        result = await stream.npm_manage_stream(
+            operation="create",
+            ctx=mock_mcp_context,
+            forwarding_host="192.168.1.100",
+            forwarding_port=3306,
+            tcp_forwarding=True,
+        )
+
+        # Assert
+        assert result["success"] is False
+        assert "incoming_port" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_create_stream_missing_protocol(self, mock_mcp_context):
+        """Test creating stream without tcp/udp forwarding."""
+        from npm_mcp.tools import stream
+
+        # Act
+        result = await stream.npm_manage_stream(
+            operation="create",
+            ctx=mock_mcp_context,
+            incoming_port=3306,
+            forwarding_host="192.168.1.100",
+            forwarding_port=3306,
+        )
+
+        # Assert
+        assert result["success"] is False
+        assert "tcp_forwarding or udp_forwarding" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_create_stream_invalid_forwarding_port(self, mock_mcp_context):
+        """Test creating stream with invalid forwarding_port."""
+        from npm_mcp.tools import stream
+
+        # Act
+        result = await stream.npm_manage_stream(
+            operation="create",
+            ctx=mock_mcp_context,
+            incoming_port=3306,
+            forwarding_host="192.168.1.100",
+            forwarding_port=70000,  # Invalid port
+            tcp_forwarding=True,
+        )
+
+        # Assert
+        assert result["success"] is False
+        assert "forwarding_port must be between 1 and 65535" in result["error"]

@@ -10,10 +10,12 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 
 from typing import Any, Literal
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import FastMCP
+
+from npm_mcp.types import MCPContext
 
 
-def get_server_context(ctx: Context[Any, Any, Any]) -> Any:  # noqa: ANN401
+def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
     """
     Extract ServerContext from MCP Context.
 
@@ -27,7 +29,7 @@ def get_server_context(ctx: Context[Any, Any, Any]) -> Any:  # noqa: ANN401
 
 
 async def npm_list_streams(
-    ctx: Context[Any, Any, Any],
+    ctx: MCPContext,
     instance_name: str | None = None,
     enabled_only: bool = False,
     protocol: Literal["tcp", "udp"] | None = None,
@@ -121,8 +123,8 @@ async def npm_list_streams(
         return {"success": False, "error": str(e)}
 
 
-async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
-    ctx: Context[Any, Any, Any],
+async def npm_manage_stream(
+    ctx: MCPContext,
     operation: Literal["create", "update", "delete", "enable", "disable"],
     instance_name: str | None = None,
     stream_id: int | None = None,
@@ -207,19 +209,15 @@ async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
     # Validate operation
     valid_operations = {"create", "update", "delete", "enable", "disable"}
     if operation not in valid_operations:
-        error_msg = (
-            f"Invalid operation: {operation}. "
-            f"Must be one of: {', '.join(valid_operations)}"
-        )
+        error_msg = f"Invalid operation: {operation}. Must be one of: {', '.join(valid_operations)}"
         server_ctx.logger.error("tool_validation_error", error=error_msg)
         return {"success": False, "error": error_msg}
 
     # Validate parameters based on operation
-    if operation in {"update", "delete", "enable", "disable"}:
-        if stream_id is None:
-            error_msg = f"stream_id is required for {operation} operation"
-            server_ctx.logger.error("tool_validation_error", error=error_msg)
-            return {"success": False, "error": error_msg}
+    if operation in {"update", "delete", "enable", "disable"} and stream_id is None:
+        error_msg = f"stream_id is required for {operation} operation"
+        server_ctx.logger.error("tool_validation_error", error=error_msg)
+        return {"success": False, "error": error_msg}
 
     if operation == "create":
         # Validate required parameters for create
@@ -235,8 +233,7 @@ async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
 
         if missing_params:
             error_msg = (
-                f"Missing required parameters for create operation: "
-                f"{', '.join(missing_params)}"
+                f"Missing required parameters for create operation: {', '.join(missing_params)}"
             )
             server_ctx.logger.error("tool_validation_error", error=error_msg)
             return {"success": False, "error": error_msg}
@@ -247,12 +244,8 @@ async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
             server_ctx.logger.error("tool_validation_error", error=error_msg)
             return {"success": False, "error": error_msg}
 
-        if forwarding_port is not None and (
-            forwarding_port < 1 or forwarding_port > 65535
-        ):
-            error_msg = (
-                f"forwarding_port must be between 1 and 65535, got {forwarding_port}"
-            )
+        if forwarding_port is not None and (forwarding_port < 1 or forwarding_port > 65535):
+            error_msg = f"forwarding_port must be between 1 and 65535, got {forwarding_port}"
             server_ctx.logger.error("tool_validation_error", error=error_msg)
             return {"success": False, "error": error_msg}
 
@@ -300,9 +293,7 @@ async def npm_manage_stream(  # noqa: PLR0911, PLR0912, PLR0915
             if incoming_port is not None:
                 # Validate port range
                 if incoming_port < 1 or incoming_port > 65535:
-                    error_msg = (
-                        f"incoming_port must be between 1 and 65535, got {incoming_port}"
-                    )
+                    error_msg = f"incoming_port must be between 1 and 65535, got {incoming_port}"
                     server_ctx.logger.error("tool_validation_error", error=error_msg)
                     return {"success": False, "error": error_msg}
                 body["incoming_port"] = incoming_port
@@ -416,5 +407,5 @@ def register_stream_tools(server: FastMCP) -> None:
     Args:
         server: FastMCP server instance
     """
-    server.tool(npm_list_streams)
-    server.tool(npm_manage_stream)
+    server.tool()(npm_list_streams)
+    server.tool()(npm_manage_stream)

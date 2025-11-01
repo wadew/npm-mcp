@@ -305,11 +305,13 @@ class TestRedirectionSerialization:
 
     def test_model_validate_from_json_string(self):
         """Test creating Redirection from JSON string."""
-        json_str = json.dumps({
-            "domain_names": ["old.example.com"],
-            "forward_scheme": "https",
-            "forward_domain_name": "new.example.com",
-        })
+        json_str = json.dumps(
+            {
+                "domain_names": ["old.example.com"],
+                "forward_scheme": "https",
+                "forward_domain_name": "new.example.com",
+            }
+        )
 
         redirection = Redirection.model_validate_json(json_str)
 

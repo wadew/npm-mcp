@@ -100,9 +100,7 @@ async def test_list_redirections_all(mock_context, mock_server_context, sample_r
     # Arrange
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[sample_redirection_data])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_redirections(ctx=mock_context)
@@ -117,7 +115,9 @@ async def test_list_redirections_all(mock_context, mock_server_context, sample_r
 
 
 @pytest.mark.asyncio
-async def test_list_redirections_multiple(mock_context, mock_server_context, sample_redirection_data):
+async def test_list_redirections_multiple(
+    mock_context, mock_server_context, sample_redirection_data
+):
     """Test listing multiple redirections."""
     # Arrange
     redirection1 = sample_redirection_data.copy()
@@ -127,12 +127,8 @@ async def test_list_redirections_multiple(mock_context, mock_server_context, sam
     redirection2["forward_http_code"] = 302
 
     mock_client = AsyncMock()
-    mock_client.get = AsyncMock(
-        return_value=[redirection1, redirection2]
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.get = AsyncMock(return_value=[redirection1, redirection2])
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_redirections(ctx=mock_context)
@@ -158,12 +154,8 @@ async def test_list_redirections_filter_enabled_only(
     disabled_redirection["enabled"] = False
 
     mock_client = AsyncMock()
-    mock_client.get = AsyncMock(
-        return_value=[enabled_redirection, disabled_redirection]
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.get = AsyncMock(return_value=[enabled_redirection, disabled_redirection])
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_redirections(ctx=mock_context, enabled_only=True)
@@ -187,12 +179,8 @@ async def test_list_redirections_filter_by_http_code(
     redirect_302["forward_http_code"] = 302
 
     mock_client = AsyncMock()
-    mock_client.get = AsyncMock(
-        return_value=[redirect_301, redirect_302]
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.get = AsyncMock(return_value=[redirect_301, redirect_302])
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_redirections(ctx=mock_context, http_code=301)
@@ -209,9 +197,7 @@ async def test_list_redirections_empty_results(mock_context, mock_server_context
     # Arrange
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_redirections(ctx=mock_context)
@@ -230,20 +216,14 @@ async def test_list_redirections_specific_instance(
     # Arrange
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[sample_redirection_data])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
-    result = await npm_list_redirections(
-        ctx=mock_context, instance_name="production"
-    )
+    result = await npm_list_redirections(ctx=mock_context, instance_name="production")
 
     # Assert
     assert result["total"] == 1
-    mock_server_context.instance_manager.get_client.assert_called_once_with(
-        "production"
-    )
+    mock_server_context.instance_manager.get_client.assert_called_once_with("production")
 
 
 @pytest.mark.asyncio
@@ -260,9 +240,7 @@ async def test_list_redirections_filter_with_ssl(
 
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[with_ssl, without_ssl])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_redirections(ctx=mock_context, with_certificate=True)
@@ -278,12 +256,8 @@ async def test_list_redirections_api_error(mock_context, mock_server_context):
     """Test handling API errors when listing redirections."""
     # Arrange
     mock_client = AsyncMock()
-    mock_client.get = AsyncMock(
-        side_effect=Exception("API connection failed")
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.get = AsyncMock(side_effect=Exception("API connection failed"))
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act & Assert
     with pytest.raises(Exception, match="API connection failed"):
@@ -301,9 +275,7 @@ async def test_create_redirection_basic(mock_context, mock_server_context, sampl
     # Arrange
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(return_value=sample_redirection_data)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_redirection(
@@ -325,7 +297,9 @@ async def test_create_redirection_basic(mock_context, mock_server_context, sampl
 
 
 @pytest.mark.asyncio
-async def test_create_redirection_with_ssl(mock_context, mock_server_context, sample_redirection_data):
+async def test_create_redirection_with_ssl(
+    mock_context, mock_server_context, sample_redirection_data
+):
     """Test creating a redirection with SSL certificate."""
     # Arrange
     redirection_with_ssl = sample_redirection_data.copy()
@@ -334,9 +308,7 @@ async def test_create_redirection_with_ssl(mock_context, mock_server_context, sa
 
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(return_value=redirection_with_ssl)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_redirection(
@@ -366,12 +338,8 @@ async def test_create_redirection_preserve_scheme(
     redirection_preserve_scheme["forward_scheme"] = "$scheme"
 
     mock_client = AsyncMock()
-    mock_client.post = AsyncMock(
-        return_value=redirection_preserve_scheme
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.post = AsyncMock(return_value=redirection_preserve_scheme)
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_redirection(
@@ -434,9 +402,7 @@ async def test_update_redirection(mock_context, mock_server_context, sample_redi
 
     mock_client = AsyncMock()
     mock_client.put = AsyncMock(return_value=updated_redirection)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_redirection(
@@ -477,9 +443,7 @@ async def test_delete_redirection(mock_context, mock_server_context):
     # Arrange
     mock_client = AsyncMock()
     mock_client.delete = AsyncMock(return_value={"deleted": True})
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_redirection(
@@ -518,9 +482,7 @@ async def test_manage_redirection_specific_instance(
     # Arrange
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(return_value=sample_redirection_data)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_redirection(
@@ -535,9 +497,7 @@ async def test_manage_redirection_specific_instance(
 
     # Assert
     assert result["success"] is True
-    mock_server_context.instance_manager.get_client.assert_called_once_with(
-        "staging"
-    )
+    mock_server_context.instance_manager.get_client.assert_called_once_with("staging")
 
 
 @pytest.mark.asyncio
@@ -545,12 +505,8 @@ async def test_manage_redirection_api_error(mock_context, mock_server_context):
     """Test handling API errors when managing redirections."""
     # Arrange
     mock_client = AsyncMock()
-    mock_client.post = AsyncMock(
-        side_effect=Exception("NPM API error")
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.post = AsyncMock(side_effect=Exception("NPM API error"))
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act & Assert
     with pytest.raises(Exception, match="NPM API error"):
@@ -575,9 +531,7 @@ async def test_list_dead_hosts_all(mock_context, mock_server_context, sample_dea
     # Arrange
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[sample_dead_host_data])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_dead_hosts(ctx=mock_context)
@@ -601,9 +555,7 @@ async def test_list_dead_hosts_multiple(mock_context, mock_server_context, sampl
 
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[dead_host1, dead_host2])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_dead_hosts(ctx=mock_context)
@@ -627,12 +579,8 @@ async def test_list_dead_hosts_filter_enabled_only(
     disabled_dead_host["enabled"] = False
 
     mock_client = AsyncMock()
-    mock_client.get = AsyncMock(
-        return_value=[enabled_dead_host, disabled_dead_host]
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.get = AsyncMock(return_value=[enabled_dead_host, disabled_dead_host])
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_dead_hosts(ctx=mock_context, enabled_only=True)
@@ -650,9 +598,7 @@ async def test_list_dead_hosts_empty_results(mock_context, mock_server_context):
     # Arrange
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_dead_hosts(ctx=mock_context)
@@ -664,23 +610,21 @@ async def test_list_dead_hosts_empty_results(mock_context, mock_server_context):
 
 
 @pytest.mark.asyncio
-async def test_list_dead_hosts_specific_instance(mock_context, mock_server_context, sample_dead_host_data):
+async def test_list_dead_hosts_specific_instance(
+    mock_context, mock_server_context, sample_dead_host_data
+):
     """Test listing dead hosts from a specific instance."""
     # Arrange
     mock_client = AsyncMock()
     mock_client.get = AsyncMock(return_value=[sample_dead_host_data])
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_list_dead_hosts(ctx=mock_context, instance_name="production")
 
     # Assert
     assert result["total"] == 1
-    mock_server_context.instance_manager.get_client.assert_called_once_with(
-        "production"
-    )
+    mock_server_context.instance_manager.get_client.assert_called_once_with("production")
 
 
 @pytest.mark.asyncio
@@ -688,12 +632,8 @@ async def test_list_dead_hosts_api_error(mock_context, mock_server_context):
     """Test handling API errors when listing dead hosts."""
     # Arrange
     mock_client = AsyncMock()
-    mock_client.get = AsyncMock(
-        side_effect=Exception("API connection failed")
-    )
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_client.get = AsyncMock(side_effect=Exception("API connection failed"))
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act & Assert
     with pytest.raises(Exception, match="API connection failed"):
@@ -711,9 +651,7 @@ async def test_create_dead_host_basic(mock_context, mock_server_context, sample_
     # Arrange
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(return_value=sample_dead_host_data)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_dead_host(
@@ -740,9 +678,7 @@ async def test_create_dead_host_with_ssl(mock_context, mock_server_context, samp
 
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(return_value=dead_host_with_ssl)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_dead_host(
@@ -760,7 +696,9 @@ async def test_create_dead_host_with_ssl(mock_context, mock_server_context, samp
 
 
 @pytest.mark.asyncio
-async def test_create_dead_host_wildcard_domain(mock_context, mock_server_context, sample_dead_host_data):
+async def test_create_dead_host_wildcard_domain(
+    mock_context, mock_server_context, sample_dead_host_data
+):
     """Test creating a dead host with wildcard domain."""
     # Arrange
     wildcard_dead_host = sample_dead_host_data.copy()
@@ -768,9 +706,7 @@ async def test_create_dead_host_wildcard_domain(mock_context, mock_server_contex
 
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(return_value=wildcard_dead_host)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_dead_host(
@@ -809,9 +745,7 @@ async def test_update_dead_host(mock_context, mock_server_context, sample_dead_h
 
     mock_client = AsyncMock()
     mock_client.put = AsyncMock(return_value=updated_dead_host)
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_dead_host(
@@ -852,9 +786,7 @@ async def test_delete_dead_host(mock_context, mock_server_context):
     # Arrange
     mock_client = AsyncMock()
     mock_client.delete = AsyncMock(return_value={"deleted": True})
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act
     result = await npm_manage_dead_host(
@@ -876,9 +808,7 @@ async def test_manage_dead_host_api_error(mock_context, mock_server_context):
     # Arrange
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(side_effect=Exception("NPM API error"))
-    mock_server_context.instance_manager.get_client = AsyncMock(
-        return_value=mock_client
-    )
+    mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
     # Act & Assert
     with pytest.raises(Exception, match="NPM API error"):

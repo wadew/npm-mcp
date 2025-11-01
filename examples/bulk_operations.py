@@ -29,7 +29,7 @@ import asyncio
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Add src to path for development
@@ -98,9 +98,7 @@ async def main() -> None:
         thirty_days_ts = int((datetime.now() + timedelta(days=30)).timestamp())
 
         expiring_certs = [
-            c
-            for c in certificates
-            if c.expires_on and now_ts < c.expires_on <= thirty_days_ts
+            c for c in certificates if c.expires_on and now_ts < c.expires_on <= thirty_days_ts
         ]
 
         print(f"Certificates expiring in next 30 days: {len(expiring_certs)}")
@@ -136,7 +134,7 @@ async def main() -> None:
                 )
 
                 print(f"Operation: {bulk_request.operation.value}")
-                print(f"Filters: days_until_expiry <= 30")
+                print("Filters: days_until_expiry <= 30")
                 print(f"Batch size: {bulk_request.options['batch_size']}")
                 print(f"Dry run: {bulk_request.options['dry_run']}")
                 print()
@@ -180,7 +178,9 @@ async def main() -> None:
 
         if matching_hosts:
             enabled_count = sum(1 for h in matching_hosts if h.enabled)
-            print(f"Current state: {enabled_count} enabled, {len(matching_hosts) - enabled_count} disabled")
+            print(
+                f"Current state: {enabled_count} enabled, {len(matching_hosts) - enabled_count} disabled"  # noqa: E501
+            )
             print()
 
             # Show hosts
@@ -210,7 +210,7 @@ async def main() -> None:
 
             print(f"Operation: {bulk_request.operation.value}")
             print(f"Filters: domain_pattern = *{pattern}*")
-            print(f"Action: DISABLE")
+            print("Action: DISABLE")
             print(f"Batch size: {bulk_request.options['batch_size']}")
             print()
 
@@ -282,7 +282,7 @@ async def main() -> None:
         backup_file.write_text(json.dumps(export_data, indent=2))
         file_size = backup_file.stat().st_size
 
-        print(f"✓ Configuration exported successfully")
+        print("✓ Configuration exported successfully")
         print(f"  File: {backup_file}")
         print(f"  Size: {file_size:,} bytes")
         print()
@@ -303,7 +303,10 @@ async def main() -> None:
             print("Hosts that WOULD BE DELETED (DRY RUN):")
             for host in disabled_hosts[:3]:
                 print(f"  - {host.domain_names[0]} (ID: {host.id})")
-                print(f"    Created: {datetime.fromtimestamp(host.created_on).strftime('%Y-%m-%d')}")
+                created_date = datetime.fromtimestamp(host.created_on, UTC).strftime(
+                    "%Y-%m-%d"
+                )
+                print(f"    Created: {created_date}")
             if len(disabled_hosts) > 3:
                 print(f"  ... and {len(disabled_hosts) - 3} more")
             print()
@@ -328,7 +331,7 @@ async def main() -> None:
 
             print(f"Operation: {bulk_request.operation.value}")
             print(f"Resource type: {bulk_request.options['resource_type']}")
-            print(f"Filters: enabled = False")
+            print("Filters: enabled = False")
             print(f"Batch size: {bulk_request.options['batch_size']}")
             print()
 
@@ -371,18 +374,18 @@ async def main() -> None:
             print(f"{'Sequential (one at a time)':<30} {sequential_time:<20.1f} {'1.0x':<15}")
             print(
                 f"{'Bulk (batch_size=5)':<30} {bulk_time_batch5:<20.1f} "
-                f"{sequential_time/bulk_time_batch5:.1f}x"
+                f"{sequential_time / bulk_time_batch5:.1f}x"
             )
             print(
                 f"{'Bulk (batch_size=10)':<30} {bulk_time_batch10:<20.1f} "
-                f"{sequential_time/bulk_time_batch10:.1f}x"
+                f"{sequential_time / bulk_time_batch10:.1f}x"
             )
             print()
 
             print("Recommendation:")
-            print(f"  - Use batch_size=5-10 for most operations")
-            print(f"  - Use batch_size=20-50 for large-scale operations")
-            print(f"  - Monitor NPM server load")
+            print("  - Use batch_size=5-10 for most operations")
+            print("  - Use batch_size=20-50 for large-scale operations")
+            print("  - Monitor NPM server load")
             print()
 
         # ======================================================================

@@ -1,0 +1,288 @@
+GitLab CI/CD Pipeline Architecture - npm_mcp Project
+====================================================
+
+WORKFLOW TRIGGERS
+=================
+┌─────────────────────────────────────────────────────────────────┐
+│                                                                 │
+│  Commit/Push → Workflow Rules → Pipeline Execution             │
+│                                                                 │
+│  Triggers:                                                      │
+│  • Merge Request Events                                        │
+│  • Default Branch (main) Commits                               │
+│  • Git Tags                                                     │
+│                                                                 │
+│  Duplicate Prevention:                                          │
+│  • Blocks branch pipelines when MR exists                      │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+                              ↓
+================================================================================
+STAGE 1: TEST (Parallel Execution)
+================================================================================
+
+┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐
+│   test:py3.11        │  │   test:py3.12        │  │   test:py3.13        │
+│   ✅ MUST PASS       │  │   ⚠️  CAN FAIL       │  │   ⚠️  CAN FAIL       │
+├──────────────────────┤  ├──────────────────────┤  ├──────────────────────┤
+│ Image:               │  │ Image:               │  │ Image:               │
+│  python:3.11-slim    │  │  python:3.12-slim    │  │  python:3.13-slim    │
+│                      │  │                      │  │                      │
+│ Steps:               │  │ Steps:               │  │ Steps:               │
+│  1. Install uv       │  │  1. Install uv       │  │  1. Install uv       │
+│  2. uv sync          │  │  2. uv sync          │  │  2. uv sync          │
+│  3. Run pytest       │  │  3. Run pytest       │  │  3. Run pytest       │
+│  4. Check coverage   │  │  4. Check coverage   │  │  4. Check coverage   │
+│                      │  │                      │  │                      │
+│ Coverage: ≥80%       │  │ Coverage: ≥80%       │  │ Coverage: ≥80%       │
+│ Tests: 762+          │  │ Tests: 762+          │  │ Tests: 762+          │
+│                      │  │                      │  │                      │
+│ Artifacts:           │  │ Artifacts:           │  │ Artifacts:           │
+│  • coverage.xml      │  │  • coverage.xml      │  │  • coverage.xml      │
+│  • htmlcov/          │  │  • htmlcov/          │  │  • htmlcov/          │
+│  • junit.xml         │  │  • junit.xml         │  │  • junit.xml         │
+│                      │  │                      │  │                      │
+│ Duration: ~20-30s    │  │ Duration: ~20-30s    │  │ Duration: ~20-30s    │
+└──────────────────────┘  └──────────────────────┘  └──────────────────────┘
+          ↓                         ↓                         ↓
+          └─────────────────────────┴─────────────────────────┘
+
+================================================================================
+STAGE 2: LINT (Parallel with Stage 1 - DAG Optimization)
+================================================================================
+
+┌──────────────────────┐                    ┌──────────────────────┐
+│   lint:ruff          │                    │   lint:mypy          │
+│   ✅ MUST PASS       │                    │   ⚠️  CAN FAIL       │
+├──────────────────────┤                    ├──────────────────────┤
+│ needs: []            │                    │ needs: []            │
+│ (runs immediately)   │                    │ (runs immediately)   │
+│                      │                    │                      │
+│ Checks:              │                    │ Checks:              │
+│  1. ruff check .     │                    │  1. mypy src/        │
+│  2. ruff format --   │                    │  2. Generate report  │
+│     check .          │                    │                      │
+│                      │                    │                      │
+│ Features:            │                    │ Features:            │
+│  • Code style        │                    │  • Type checking     │
+│  • Import sorting    │                    │  • Strict mode       │
+│  • Auto-fixable      │                    │  • Pydantic support  │
+│  • 100+ rules        │                    │                      │
+│                      │                    │                      │
+│ Artifacts:           │                    │ Artifacts:           │
+│  • ruff-lint.json    │                    │  • mypy-report.xml   │
+│  • Code Quality      │                    │  • JUnit XML         │
+│                      │                    │                      │
+│ Duration: ~10-15s    │                    │ Duration: ~10-15s    │
+└──────────────────────┘                    └──────────────────────┘
+          ↓                                           ↓
+          └───────────────────────┬───────────────────┘
+
+================================================================================
+STAGE 3: SECURITY (6 Scanners - All Parallel)
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         GitLab-Managed Scanners                              │
+├──────────────────────┬──────────────────────┬──────────────────────────────┤
+│  semgrep-sast        │  secret_detection    │  gemnasium-python-           │
+│  🔒 SAST             │  🔒 SECRETS          │     dependency_scanning      │
+│                      │                      │  🔒 SCA                      │
+├──────────────────────┼──────────────────────┼──────────────────────────────┤
+│ Engine: Semgrep      │ Engine: GitLab       │ Engine: Gemnasium            │
+│                      │  Secret Detection    │                              │
+│                      │                      │                              │
+│ Detects:             │ Detects:             │ Detects:                     │
+│  • SQL injection     │  • AWS credentials   │  • CVEs                      │
+│  • Command inject    │  • API keys          │  • Known vulnerabilities     │
+│  • OWASP Top 10      │  • Private keys      │  • Outdated packages         │
+│  • Python patterns   │  • OAuth tokens      │  • Security patches          │
+│                      │  • 100+ patterns     │                              │
+│                      │                      │                              │
+│ Output:              │ Output:              │ Output:                      │
+│  • Security          │  • Security          │  • Security Dashboard        │
+│    Dashboard         │    Dashboard         │  • Dependency report         │
+│                      │                      │                              │
+│ Duration: ~30-45s    │ Duration: ~20-30s    │ Duration: ~30-45s            │
+└──────────────────────┴──────────────────────┴──────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         Custom Security Scanners                             │
+├──────────────────────┬──────────────────────┬──────────────────────────────┤
+│ security:credentials │ security:pip-audit   │ security:bandit              │
+│ ✅ MUST PASS         │ ⚠️  CAN FAIL         │ ⚠️  CAN FAIL                 │
+├──────────────────────┼──────────────────────┼──────────────────────────────┤
+│ Engine: ripgrep      │ Engine: pip-audit    │ Engine: Bandit (PyCQA)       │
+│                      │  (PyPA official)     │                              │
+│                      │                      │                              │
+│ Detects:             │ Detects:             │ Detects:                     │
+│  • password = "..."  │  • CVEs in deps      │  • Hardcoded passwords       │
+│  • api_key = "..."   │  • OSV database      │  • Shell injection           │
+│  • token = "..."     │  • Severity levels   │  • SQL injection             │
+│  • secret = "..."    │  • Available fixes   │  • Weak cryptography         │
+│  • Private keys      │                      │  • CWE mapping               │
+│                      │                      │                              │
+│ Action:              │ Action:              │ Action:                      │
+│  BLOCKS PIPELINE     │  Warning only        │  Warning only                │
+│  if secrets found    │  (low severity OK)   │  (low severity OK)           │
+│                      │                      │                              │
+│ Artifacts:           │ Artifacts:           │ Artifacts:                   │
+│  • None (blocks)     │  • pip-audit-        │  • bandit-report.json        │
+│                      │    report.json       │  • bandit-codequality.json   │
+│                      │                      │  • Code Quality report       │
+│                      │                      │                              │
+│ Duration: ~10-15s    │ Duration: ~20-30s    │ Duration: ~15-25s            │
+└──────────────────────┴──────────────────────┴──────────────────────────────┘
+          ↓                         ↓                         ↓
+          └─────────────────────────┴─────────────────────────┘
+
+================================================================================
+POST-STAGE: SUMMARY JOBS
+================================================================================
+
+┌──────────────────────┐                    ┌──────────────────────┐
+│  pipeline:summary    │                    │  pipeline:failure    │
+│  ℹ️  ON SUCCESS      │                    │  ⚠️  ON FAILURE      │
+├──────────────────────┤                    ├──────────────────────┤
+│ stage: .post         │                    │ stage: .post         │
+│                      │                    │                      │
+│ Displays:            │                    │ Displays:            │
+│  ✅ Core tests pass  │                    │  ❌ Pipeline failed  │
+│  ✅ Linting pass     │                    │  • Failed jobs list  │
+│  ✅ Security scans   │                    │  • Next steps        │
+│                      │                    │                      │
+│ Purpose:             │                    │ Purpose:             │
+│  • Summary report    │                    │  • Failure guidance  │
+│  • Artifact info     │                    │  • Debugging help    │
+│                      │                    │                      │
+│ Duration: ~5s        │                    │ Duration: ~5s        │
+└──────────────────────┘                    └──────────────────────┘
+
+================================================================================
+CACHING STRATEGY
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│  Cache Key (File-based):                                                    │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   files:                                                                     │
+│     - pyproject.toml                                                         │
+│     - uv.lock                                                                │
+│   prefix: ${CI_COMMIT_REF_SLUG}                                             │
+│                                                                              │
+│  Cached Paths:                                                               │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   - .cache/pip      (pip package cache)                                     │
+│   - .cache/uv       (uv package cache)                                      │
+│   - .venv/          (virtual environment)                                   │
+│                                                                              │
+│  Cache Policies:                                                             │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   • pull-push: Test jobs (may install new dependencies)                     │
+│   • pull:      Lint/security jobs (read-only, faster)                       │
+│                                                                              │
+│  Performance:                                                                │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   • Cold cache: 2-3 minutes                                                  │
+│   • Warm cache: 30-60 seconds                                                │
+│   • Speed improvement: 3-5x faster                                           │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+ARTIFACTS AND REPORTS
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│  Test Artifacts (7 days retention):                                         │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   • coverage.xml        → GitLab Coverage Report (Cobertura)                │
+│   • htmlcov/            → Human-readable HTML coverage                      │
+│   • junit.xml           → GitLab Test Reports                               │
+│   • .coverage           → Raw coverage database                             │
+│                                                                              │
+│  Lint Artifacts (7 days retention):                                         │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   • ruff-lint.json      → GitLab Code Quality                               │
+│   • mypy-report.xml     → GitLab Test Reports                               │
+│                                                                              │
+│  Security Artifacts (7 days retention):                                     │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   • bandit-report.json        → Security findings                           │
+│   • bandit-codequality.json   → GitLab Code Quality                         │
+│   • pip-audit-report.json     → Dependency vulnerabilities                  │
+│                                                                              │
+│  GitLab Integration:                                                         │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   ✅ Coverage → MR widget, trend tracking                                   │
+│   ✅ Code Quality → Inline MR annotations                                   │
+│   ✅ Test Reports → JUnit visualization                                     │
+│   ✅ Security → Vulnerability tracking dashboard                            │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+PERFORMANCE METRICS
+================================================================================
+
+┌──────────────────────────────────────────┬─────────────────────────────────┐
+│ Scenario                                 │ Duration                        │
+├──────────────────────────────────────────┼─────────────────────────────────┤
+│ Cold cache (first run)                   │ 2-3 minutes                     │
+│ Warm cache (typical)                     │ 30-60 seconds                   │
+│ Test stage only                          │ 15-30 seconds                   │
+│ Lint stage only                          │ 10-20 seconds                   │
+│ Security stage only                      │ 30-60 seconds                   │
+├──────────────────────────────────────────┼─────────────────────────────────┤
+│ Previous pipeline (before optimization)  │ 3-5 minutes                     │
+│ New pipeline (after optimization)        │ 30-60 seconds                   │
+│ Improvement                              │ 3-5x faster ⚡                  │
+└──────────────────────────────────────────┴─────────────────────────────────┘
+
+================================================================================
+SUCCESS CRITERIA
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│  Required for Merge (Blocking):                                             │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   ✅ test:py3.11 passes (100% required)                                     │
+│   ✅ Coverage ≥ 80% (enforced)                                              │
+│   ✅ lint:ruff passes (100% required)                                       │
+│   ✅ security:credentials passes (100% required)                            │
+│                                                                              │
+│  Informational (Non-blocking):                                              │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   ⚠️  test:py3.12 passes (compatibility check)                              │
+│   ⚠️  test:py3.13 passes (compatibility check)                              │
+│   ⚠️  lint:mypy clean (type hints best practice)                            │
+│   ⚠️  security:pip-audit clean (dependency health)                          │
+│   ⚠️  security:bandit clean (security best practices)                       │
+│                                                                              │
+│  GitLab-Managed Scanners:                                                   │
+│  ─────────────────────────────────────────────────────────────────────      │
+│   🔒 semgrep-sast (SAST findings)                                           │
+│   🔒 secret_detection (Secret findings)                                     │
+│   🔒 gemnasium-python-dependency_scanning (Dependency findings)             │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+LEGEND
+================================================================================
+
+✅ MUST PASS        - Job must succeed for pipeline to pass
+⚠️  CAN FAIL        - Job can fail without blocking pipeline
+🔒 SECURITY         - Security scanner (GitLab-managed)
+ℹ️  INFORMATIONAL   - Summary/notification job
+
+needs: []           - Job runs immediately (DAG optimization)
+                      Does not wait for previous stage
+
+Duration times      - Based on warm cache performance
+                      Cold cache adds 1-2 minutes for dependency installation
+
+================================================================================

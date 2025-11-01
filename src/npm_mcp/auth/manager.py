@@ -54,9 +54,7 @@ class AuthManager:
         _token_cache_disk: Optional disk-based token cache for persistence.
     """
 
-    def __init__(
-        self, config: Config, token_cache: "TokenCache | None" = None
-    ) -> None:
+    def __init__(self, config: Config, token_cache: "TokenCache | None" = None) -> None:
         """Initialize the authentication manager.
 
         Args:

@@ -53,6 +53,7 @@ async def test_async_infrastructure() -> None:
 
     This verifies that pytest-asyncio is configured correctly.
     """
+
     # Simple async test
     async def dummy_async_function() -> str:
         return "async works"

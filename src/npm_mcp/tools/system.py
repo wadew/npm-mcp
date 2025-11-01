@@ -45,10 +45,11 @@ from typing import Any
 
 import httpx
 import structlog
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import FastMCP
 
-from npm_mcp.instance_manager import NPMClient
+from npm_mcp.client.npm_client import NPMClient
 from npm_mcp.server import ServerContext
+from npm_mcp.types import MCPContext
 
 # Module logger
 logger = structlog.get_logger(__name__)
@@ -57,7 +58,7 @@ logger = structlog.get_logger(__name__)
 # Helper Functions
 
 
-def _get_server_context(ctx: Context) -> ServerContext:
+def _get_server_context(ctx: MCPContext) -> ServerContext:
     """
     Extract ServerContext from MCP Context.
 
@@ -77,7 +78,7 @@ def _get_server_context(ctx: Context) -> ServerContext:
     return server_ctx
 
 
-async def _get_instance_client(ctx: Context, instance_name: str | None = None) -> NPMClient:
+async def _get_instance_client(ctx: MCPContext, instance_name: str | None = None) -> NPMClient:
     """
     Get NPM client for specified instance or active instance.
 
@@ -143,7 +144,7 @@ def _validate_iso_date(date_str: str) -> bool:
 
 
 async def npm_get_system_settings(
-    ctx: Context,
+    ctx: MCPContext,
     instance_name: str | None = None,
 ) -> dict[str, Any]:
     """
@@ -177,7 +178,8 @@ async def npm_get_system_settings(
         client = await _get_instance_client(ctx, instance_name)
 
         # Fetch settings from NPM API
-        settings = await client.get("/api/settings")
+        response = await client.get("/api/settings")
+        settings = response.json()
 
         logger.info(
             "tool.get_system_settings.success",
@@ -232,7 +234,7 @@ async def npm_get_system_settings(
 
 
 async def npm_update_system_settings(
-    ctx: Context,
+    ctx: MCPContext,
     settings: dict[str, Any],
     instance_name: str | None = None,
 ) -> dict[str, Any]:
@@ -332,8 +334,8 @@ async def npm_update_system_settings(
         }
 
 
-async def npm_get_audit_logs(  # noqa: PLR0912
-    ctx: Context,
+async def npm_get_audit_logs(
+    ctx: MCPContext,
     instance_name: str | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
@@ -415,7 +417,8 @@ async def npm_get_audit_logs(  # noqa: PLR0912
             params["limit"] = limit
 
         # Fetch audit logs from NPM API
-        audit_logs = await client.get("/api/audit-log", params=params)
+        response = await client.get("/api/audit-log", params=params)
+        audit_logs = response.json()
 
         # Handle both array response and paginated response
         if isinstance(audit_logs, list):
@@ -489,7 +492,7 @@ async def npm_get_audit_logs(  # noqa: PLR0912
 
 
 async def npm_get_host_reports(
-    ctx: Context,
+    ctx: MCPContext,
     instance_name: str | None = None,
     time_range: str = "24h",
     host_ids: list[int] | None = None,
@@ -546,7 +549,8 @@ async def npm_get_host_reports(
             params["metrics"] = metrics
 
         # Fetch reports from NPM API
-        report = await client.get("/api/reports/hosts", params=params)
+        response = await client.get("/api/reports/hosts", params=params)
+        report = response.json()
 
         logger.info(
             "tool.get_host_reports.success",

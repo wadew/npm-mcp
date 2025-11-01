@@ -1,0 +1,38 @@
+# Bandit Security Configuration
+# https://bandit.readthedocs.io/
+
+[bandit]
+# Directories to exclude from scanning
+exclude_dirs = [
+    "/tests/",
+    "/examples/",
+    "/.venv/",
+    "/.pytest_cache/",
+    "/.mypy_cache/",
+    "/.ruff_cache/",
+    "/htmlcov/",
+    "/build/",
+    "/dist/",
+]
+
+# Tests to skip (if any)
+# Format: B### (e.g., B404, B603)
+skips = []
+
+# Severity level: low, medium, high
+# Only report issues at or above this level
+severity = low
+
+# Confidence level: low, medium, high
+# Only report issues at or above this level
+confidence = medium
+
+# Plugins to load
+# tests = []
+
+# Output format options: csv, custom, html, json, screen, txt, xml, yaml
+# (This is overridden by CLI arguments in CI)
+# format = screen
+
+[bandit.formatters]
+# Custom formatter settings (if needed)

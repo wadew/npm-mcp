@@ -42,25 +42,23 @@ import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List
 
 # Add src to path for development
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from npm_mcp.config.loader import ConfigLoader
 from npm_mcp.instance_manager import InstanceManager
-from npm_mcp.models.certificate import Certificate
 
 
 class MaintenanceTask:
     """Base class for maintenance tasks."""
 
-    def __init__(self, name: str, schedule: str):
+    def __init__(self, name: str, schedule: str) -> None:
         self.name = name
         self.schedule = schedule
         self.last_run: datetime | None = None
 
-    async def run(self) -> Dict:
+    async def run(self) -> dict:
         """Execute the task and return results."""
         raise NotImplementedError
 
@@ -68,12 +66,12 @@ class MaintenanceTask:
 class CertificateRenewalTask(MaintenanceTask):
     """Automatically renew expiring certificates."""
 
-    def __init__(self, npm_client, days_threshold: int = 30):
+    def __init__(self, npm_client, days_threshold: int = 30) -> None:
         super().__init__("Certificate Renewal", "daily")
         self.npm_client = npm_client
         self.days_threshold = days_threshold
 
-    async def run(self) -> Dict:
+    async def run(self) -> dict:
         """Check and renew expiring certificates."""
         print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Running: {self.name}")
 
@@ -83,9 +81,7 @@ class CertificateRenewalTask(MaintenanceTask):
 
             # Find expiring certificates
             now_ts = int(datetime.now().timestamp())
-            threshold_ts = int(
-                (datetime.now() + timedelta(days=self.days_threshold)).timestamp()
-            )
+            threshold_ts = int((datetime.now() + timedelta(days=self.days_threshold)).timestamp())
 
             expiring = [
                 cert
@@ -109,10 +105,12 @@ class CertificateRenewalTask(MaintenanceTask):
                     results["renewed"].append(
                         {"id": cert.id, "name": cert.nice_name, "new_expiry": renewed.expires_on}
                     )
-                    print(f"    ✓ Renewed successfully")
+                    print("    ✓ Renewed successfully")
                 except Exception as e:
                     print(f"    ✗ Failed: {e}")
-                    results["failed"].append({"id": cert.id, "name": cert.nice_name, "error": str(e)})
+                    results["failed"].append(
+                        {"id": cert.id, "name": cert.nice_name, "error": str(e)}
+                    )
 
             self.last_run = datetime.now()
             print(
@@ -129,13 +127,13 @@ class CertificateRenewalTask(MaintenanceTask):
 class BackupTask(MaintenanceTask):
     """Backup NPM configuration."""
 
-    def __init__(self, npm_client, backup_dir: Path):
+    def __init__(self, npm_client, backup_dir: Path) -> None:
         super().__init__("Configuration Backup", "weekly")
         self.npm_client = npm_client
         self.backup_dir = backup_dir
         self.backup_dir.mkdir(exist_ok=True)
 
-    async def run(self) -> Dict:
+    async def run(self) -> dict:
         """Create configuration backup."""
         print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Running: {self.name}")
 
@@ -200,11 +198,11 @@ class BackupTask(MaintenanceTask):
 class HealthCheckTask(MaintenanceTask):
     """Monitor NPM instance health."""
 
-    def __init__(self, npm_client):
+    def __init__(self, npm_client) -> None:
         super().__init__("Health Check", "hourly")
         self.npm_client = npm_client
 
-    async def run(self) -> Dict:
+    async def run(self) -> dict:
         """Check NPM instance health."""
         print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Running: {self.name}")
 
@@ -240,9 +238,9 @@ class HealthCheckTask(MaintenanceTask):
             }
 
             if results["healthy"]:
-                print(f"  ✓ Instance healthy")
+                print("  ✓ Instance healthy")
             else:
-                print(f"  ⚠️  Issues found:")
+                print("  ⚠️  Issues found:")
                 for issue in issues:
                     print(f"    - {issue}")
 
@@ -258,11 +256,11 @@ class HealthCheckTask(MaintenanceTask):
 class CleanupTask(MaintenanceTask):
     """Clean up old or unused resources."""
 
-    def __init__(self, npm_client):
+    def __init__(self, npm_client) -> None:
         super().__init__("Resource Cleanup", "weekly")
         self.npm_client = npm_client
 
-    async def run(self) -> Dict:
+    async def run(self) -> dict:
         """Clean up unused resources."""
         print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Running: {self.name}")
 
@@ -295,7 +293,7 @@ class CleanupTask(MaintenanceTask):
             self.last_run = datetime.now()
 
             print(f"  Summary: {len(unused_certs)} unused, {len(expired_certs)} expired")
-            print(f"  Note: Cleanup is in DRY RUN mode by default\n")
+            print("  Note: Cleanup is in DRY RUN mode by default\n")
 
             return results
 
@@ -377,12 +375,8 @@ async def run_maintenance_cycle(instance_manager, instance_name: str) -> None:
 async def main() -> None:
     """Main entry point."""
     parser = argparse.ArgumentParser(description="NPM Automated Maintenance")
-    parser.add_argument(
-        "--once", action="store_true", help="Run once and exit (for cron jobs)"
-    )
-    parser.add_argument(
-        "--daemon", action="store_true", help="Run continuously as a daemon"
-    )
+    parser.add_argument("--once", action="store_true", help="Run once and exit (for cron jobs)")
+    parser.add_argument("--daemon", action="store_true", help="Run continuously as a daemon")
     parser.add_argument(
         "--interval", type=int, default=3600, help="Interval in seconds (default: 3600)"
     )

@@ -28,11 +28,11 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from statistics import mean, median
-from typing import List
 
 # Add src to path for development
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+
+import contextlib
 
 from npm_mcp.config.loader import ConfigLoader
 from npm_mcp.instance_manager import InstanceManager
@@ -46,14 +46,14 @@ class BenchmarkResult:
     duration: float  # seconds
     operations: int
     throughput: float  # ops/second
-    latencies: List[float]  # per-operation latencies
+    latencies: list[float]  # per-operation latencies
     p50: float  # median latency
     p95: float  # 95th percentile
     p99: float  # 99th percentile
     memory_mb: float | None = None
 
 
-def calculate_percentile(values: List[float], percentile: float) -> float:
+def calculate_percentile(values: list[float], percentile: float) -> float:
     """Calculate percentile from sorted values."""
     if not values:
         return 0.0
@@ -123,10 +123,8 @@ async def benchmark_create_operations(npm_client, count: int = 10) -> BenchmarkR
     # Clean up created hosts
     print("  Cleaning up...")
     for host_id in created_ids:
-        try:
+        with contextlib.suppress(Exception):
             await npm_client.delete_proxy_host(host_id)
-        except Exception:
-            pass
 
     return BenchmarkResult(
         name="Create Operations",
@@ -181,7 +179,7 @@ async def benchmark_concurrent_operations(
     )
 
 
-async def benchmark_batch_processing(npm_client, batch_sizes: List[int]) -> List[BenchmarkResult]:
+async def benchmark_batch_processing(npm_client, batch_sizes: list[int]) -> list[BenchmarkResult]:
     """Benchmark different batch sizes."""
     print("Benchmarking batch processing...")
 
@@ -226,21 +224,21 @@ async def benchmark_batch_processing(npm_client, batch_sizes: List[int]) -> List
 
 def print_result(result: BenchmarkResult) -> None:
     """Print benchmark result in a formatted way."""
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print(f"Benchmark: {result.name}")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
     print(f"Duration:     {result.duration:.2f}s")
     print(f"Operations:   {result.operations}")
     print(f"Throughput:   {result.throughput:.2f} ops/sec")
-    print(f"Latency:")
-    print(f"  - p50:      {result.p50*1000:.2f}ms")
-    print(f"  - p95:      {result.p95*1000:.2f}ms")
-    print(f"  - p99:      {result.p99*1000:.2f}ms")
+    print("Latency:")
+    print(f"  - p50:      {result.p50 * 1000:.2f}ms")
+    print(f"  - p95:      {result.p95 * 1000:.2f}ms")
+    print(f"  - p99:      {result.p99 * 1000:.2f}ms")
     if result.memory_mb:
         print(f"Memory:       {result.memory_mb:.2f} MB")
 
 
-async def run_all_benchmarks(npm_client) -> List[BenchmarkResult]:
+async def run_all_benchmarks(npm_client) -> list[BenchmarkResult]:
     """Run all benchmarks."""
     results = []
 
@@ -343,7 +341,7 @@ async def main() -> None:
         for result in results:
             print(
                 f"{result.name:<40} {result.throughput:>8.2f} ops/sec     "
-                f"{result.p95*1000:>8.2f}ms"
+                f"{result.p95 * 1000:>8.2f}ms"
             )
 
         print()

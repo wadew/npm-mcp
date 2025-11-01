@@ -22,6 +22,7 @@ class TestMainEntryPoint:
 
             # Import and call main
             from npm_mcp.__main__ import main
+
             main()
 
             # Assert
@@ -36,6 +37,7 @@ class TestMainEntryPoint:
 
             # Import and call main
             from npm_mcp.__main__ import main
+
             main()
 
             # Assert
@@ -58,4 +60,5 @@ class TestMainEntryPoint:
 
             # Import and call main - should not raise
             from npm_mcp.__main__ import main
+
             main()  # Should complete without raising

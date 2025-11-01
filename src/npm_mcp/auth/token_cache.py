@@ -84,7 +84,7 @@ class TokenCache:
         try:
             # Parse JWT token (format: header.payload.signature)
             parts = token.split(".")
-            if len(parts) != 3:  # noqa: PLR2004
+            if len(parts) != 3:
                 return True
 
             # Decode payload (second part)
@@ -92,7 +92,7 @@ class TokenCache:
 
             # Add padding if necessary
             padding = 4 - len(payload_b64) % 4
-            if padding != 4:  # noqa: PLR2004
+            if padding != 4:
                 payload_b64 += "=" * padding
 
             payload_bytes = base64.urlsafe_b64decode(payload_b64)

@@ -182,9 +182,7 @@ class BatchProcessor:
             batch_items = items[batch_start:batch_end]
 
             # Process batch concurrently
-            batch_results = await self._process_batch_concurrent(
-                batch_items, process_fn
-            )
+            batch_results = await self._process_batch_concurrent(batch_items, process_fn)
             all_results.extend(batch_results)
 
         return all_results
@@ -213,7 +211,7 @@ class BatchProcessor:
             # Execute concurrently
             return await asyncio.gather(*tasks)
         # Fail fast mode - don't catch exceptions
-        tasks = [process_fn(item) for item in batch_items]
+        tasks = [process_fn(item) for item in batch_items]  # type: ignore[misc]
         return await asyncio.gather(*tasks)
 
     async def _process_item_safe(
@@ -246,9 +244,7 @@ class BatchProcessor:
                 error=str(e),
             )
 
-    async def _simulate_dry_run(
-        self, items: list[dict[str, Any]]
-    ) -> list[BulkOperationItemResult]:
+    async def _simulate_dry_run(self, items: list[dict[str, Any]]) -> list[BulkOperationItemResult]:
         """
         Simulate dry-run mode by creating SKIPPED results.
 

@@ -31,7 +31,7 @@ Usage:
 import asyncio
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Add src to path for development
@@ -45,14 +45,14 @@ def format_date(timestamp: int | None) -> str:
     """Format Unix timestamp to human-readable date."""
     if not timestamp:
         return "Unknown"
-    return datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.fromtimestamp(timestamp, UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def days_until_expiry(expires_on: int | None) -> int | None:
     """Calculate days until certificate expiry."""
     if not expires_on:
         return None
-    expiry_date = datetime.fromtimestamp(expires_on)
+    expiry_date = datetime.fromtimestamp(expires_on, UTC)
     return (expiry_date - datetime.now()).days
 
 
@@ -128,8 +128,7 @@ async def main() -> None:
                     domains += f", +{len(cert.domain_names) - 2}"
 
                 print(
-                    f"{cert.id:<6} {cert.nice_name:<25} {domains:<30} "
-                    f"{days_str:<12} {status:<10}"
+                    f"{cert.id:<6} {cert.nice_name:<25} {domains:<30} {days_str:<12} {status:<10}"
                 )
             print()
 
@@ -220,7 +219,7 @@ async def main() -> None:
 
             try:
                 renewed_cert = await npm_client.renew_certificate(cert_to_renew.id)
-                print(f"✓ Certificate renewed successfully")
+                print("✓ Certificate renewed successfully")
                 print(f"  New expiry: {format_date(renewed_cert.expires_on)}")
                 new_days = days_until_expiry(renewed_cert.expires_on)
                 print(f"  Valid for: {new_days} days")
@@ -241,9 +240,9 @@ async def main() -> None:
             # For demonstration, we show the concept
             print("Using bulk operations tool:")
             print('  operation: "renew_certificates"')
-            print(f'  filters: days_until_expiry <= 30')
-            print(f'  batch_size: 5')
-            print(f'  dry_run: false')
+            print("  filters: days_until_expiry <= 30")
+            print("  batch_size: 5")
+            print("  dry_run: false")
             print()
             print("Expected results:")
             for cert in expiring_soon:

@@ -89,7 +89,7 @@ class NPMClient:
         self,
         method: str,
         endpoint: str,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make an authenticated request to the NPM API.
 
@@ -155,25 +155,15 @@ class NPMClient:
 
                 # Retry the request once with new token
                 if method == "GET":
-                    response = await self._http_client.get(
-                        url, headers=headers, **kwargs
-                    )
+                    response = await self._http_client.get(url, headers=headers, **kwargs)
                 elif method == "POST":
-                    response = await self._http_client.post(
-                        url, headers=headers, **kwargs
-                    )
+                    response = await self._http_client.post(url, headers=headers, **kwargs)
                 elif method == "PUT":
-                    response = await self._http_client.put(
-                        url, headers=headers, **kwargs
-                    )
+                    response = await self._http_client.put(url, headers=headers, **kwargs)
                 elif method == "DELETE":
-                    response = await self._http_client.delete(
-                        url, headers=headers, **kwargs
-                    )
+                    response = await self._http_client.delete(url, headers=headers, **kwargs)
                 elif method == "PATCH":
-                    response = await self._http_client.patch(
-                        url, headers=headers, **kwargs
-                    )
+                    response = await self._http_client.patch(url, headers=headers, **kwargs)
 
                 return response
 
@@ -185,7 +175,7 @@ class NPMClient:
         endpoint: str,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a GET request to the NPM API.
 
@@ -211,7 +201,7 @@ class NPMClient:
         endpoint: str,
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a POST request to the NPM API.
 
@@ -237,7 +227,7 @@ class NPMClient:
         endpoint: str,
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a PUT request to the NPM API.
 
@@ -262,7 +252,7 @@ class NPMClient:
         self,
         endpoint: str,
         headers: dict[str, str] | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a DELETE request to the NPM API.
 
@@ -285,7 +275,7 @@ class NPMClient:
         endpoint: str,
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a PATCH request to the NPM API.
 
@@ -322,6 +312,6 @@ class NPMClient:
         """Async context manager entry."""
         return self
 
-    async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+    async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:  # noqa: ANN401
         """Async context manager exit - cleanup resources."""
         await self.close()

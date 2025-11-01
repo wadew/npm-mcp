@@ -9,13 +9,16 @@ This module provides 3 MCP tools for managing SSL/TLS certificates:
 All tools follow FastMCP patterns with ServerContext injection and structured error handling.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import FastMCP
+
+from npm_mcp.types import MCPContext
 
 
-def get_server_context(ctx: Context) -> Any:
+def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
     """
     Extract ServerContext from MCP Context.
 
@@ -29,7 +32,7 @@ def get_server_context(ctx: Context) -> Any:
 
 
 async def npm_list_certificates(
-    ctx: Context,
+    ctx: MCPContext,
     instance_name: str | None = None,
     expiring_soon: bool | None = False,
     days_threshold: int | None = 30,
@@ -80,7 +83,8 @@ async def npm_list_certificates(
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         # Fetch all certificates from NPM API
-        response = await client.get("/api/nginx/certificates")
+        raw_response = await client.get("/api/nginx/certificates")
+        response = raw_response.json()
 
         # Ensure response is a list
         certificates = response if isinstance(response, list) else []
@@ -90,9 +94,7 @@ async def npm_list_certificates(
 
         # Filter by provider if specified
         if provider:
-            certificates = [
-                cert for cert in certificates if cert.get("provider") == provider
-            ]
+            certificates = [cert for cert in certificates if cert.get("provider") == provider]
 
         # Filter by domain if specified
         if domain_filter:
@@ -114,9 +116,7 @@ async def npm_list_certificates(
                 if expires_on_str:
                     try:
                         # Parse ISO format and ensure timezone awareness
-                        expires_on = datetime.fromisoformat(
-                            expires_on_str.replace("Z", "+00:00")
-                        )
+                        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
                         # Make naive datetimes timezone-aware (assume UTC)
                         if expires_on.tzinfo is None:
                             expires_on = expires_on.replace(tzinfo=UTC)
@@ -134,9 +134,7 @@ async def npm_list_certificates(
                 if expires_on_str:
                     try:
                         # Parse ISO format and ensure timezone awareness
-                        expires_on = datetime.fromisoformat(
-                            expires_on_str.replace("Z", "+00:00")
-                        )
+                        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
                         # Make naive datetimes timezone-aware (assume UTC)
                         if expires_on.tzinfo is None:
                             expires_on = expires_on.replace(tzinfo=UTC)
@@ -162,14 +160,12 @@ async def npm_list_certificates(
         }
 
     except Exception as e:
-        server_ctx.logger.error(
-            "tool_error", tool="npm_list_certificates", error=str(e)
-        )
+        server_ctx.logger.error("tool_error", tool="npm_list_certificates", error=str(e))
         return {"success": False, "error": str(e)}
 
 
 async def npm_manage_certificate(
-    ctx: Context,
+    ctx: MCPContext,
     operation: Literal["create", "update", "delete", "renew"],
     instance_name: str | None = None,
     cert_id: int | None = None,
@@ -180,7 +176,7 @@ async def npm_manage_certificate(
     letsencrypt_agree_tos: bool | None = None,
     dns_challenge: bool | None = False,
     dns_provider: str | None = None,
-    dns_credentials: str | None = None,
+    dns_credentials: dict[str, Any] | str | None = None,
     propagation_seconds: int | None = 60,
     custom_certificate: str | None = None,
     custom_certificate_key: str | None = None,
@@ -283,7 +279,12 @@ async def npm_manage_certificate(
                     if dns_provider:
                         data["meta"]["dns_provider"] = dns_provider
                     if dns_credentials:
-                        data["meta"]["dns_provider_credentials"] = dns_credentials
+                        # Convert dict to JSON string if needed
+                        # (MCP framework may parse JSON params)
+                        if isinstance(dns_credentials, dict):
+                            data["meta"]["dns_provider_credentials"] = json.dumps(dns_credentials)
+                        else:
+                            data["meta"]["dns_provider_credentials"] = dns_credentials
                     if propagation_seconds:
                         data["meta"]["propagation_seconds"] = propagation_seconds
                 else:
@@ -324,7 +325,10 @@ async def npm_manage_certificate(
 
         if operation == "create":
             # Create certificate
-            response = await client.post("/api/nginx/certificates", json=data)
+            raw_response = await client.post("/api/nginx/certificates", json=data)
+            if raw_response is None:
+                return {"success": False, "error": "HTTP client returned None response"}
+            response = raw_response.json()
             server_ctx.logger.info("certificate_created", cert_id=response.get("id"))
 
             return {"success": True, "operation": "create", "certificate": response}
@@ -338,14 +342,16 @@ async def npm_manage_certificate(
                 data["domain_names"] = domain_names
 
             # Update certificate
-            response = await client.put(f"/api/nginx/certificates/{cert_id}", json=data)
+            raw_response = await client.put(f"/api/nginx/certificates/{cert_id}", json=data)
+            response = raw_response.json()
             server_ctx.logger.info("certificate_updated", cert_id=cert_id)
 
             return {"success": True, "operation": "update", "certificate": response}
 
         elif operation == "renew":
             # Renew certificate
-            response = await client.post(f"/api/nginx/certificates/{cert_id}/renew")
+            raw_response = await client.post(f"/api/nginx/certificates/{cert_id}/renew")
+            response = raw_response.json()
             server_ctx.logger.info("certificate_renewed", cert_id=cert_id)
 
             return {"success": True, "operation": "renew", "certificate": response}
@@ -365,7 +371,7 @@ async def npm_manage_certificate(
 
 
 async def npm_validate_certificate(
-    ctx: Context,
+    ctx: MCPContext,
     instance_name: str | None = None,
     provider: str | None = None,
     domain_names: list[str] | None = None,
@@ -433,7 +439,7 @@ async def npm_validate_certificate(
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         # Build validation request
-        data = {
+        data: dict[str, Any] = {
             "provider": provider,
             "domain_names": domain_names,
         }
@@ -461,7 +467,8 @@ async def npm_validate_certificate(
 
         # Attempt to call NPM validation endpoint (may not exist)
         try:
-            response = await client.post("/api/nginx/certificates/validate", json=data)
+            raw_response = await client.post("/api/nginx/certificates/validate", json=data)
+            response = raw_response.json()
             if isinstance(response, dict):
                 validation_results = response.get("validation_results", [])
                 warnings.extend(response.get("warnings", []))
@@ -498,9 +505,7 @@ async def npm_validate_certificate(
         }
 
     except Exception as e:
-        server_ctx.logger.error(
-            "tool_error", tool="npm_validate_certificate", error=str(e)
-        )
+        server_ctx.logger.error("tool_error", tool="npm_validate_certificate", error=str(e))
         return {"success": False, "error": str(e)}
 
 

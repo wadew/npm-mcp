@@ -122,7 +122,8 @@ class Redirection(BaseModel):
             ValueError: If domain_names is empty
         """
         if not v:
-            raise ValueError("domain_names cannot be empty")
+            msg = "domain_names cannot be empty"
+            raise ValueError(msg)
         return v
 
     @field_validator("forward_http_code")
@@ -145,9 +146,8 @@ class Redirection(BaseModel):
         """
         valid_codes = {301, 302, 307, 308}
         if v not in valid_codes:
-            raise ValueError(
-                f"forward_http_code must be one of {valid_codes}, got {v}"
-            )
+            msg = f"forward_http_code must be one of {valid_codes}, got {v}"
+            raise ValueError(msg)
         return v
 
     model_config = {

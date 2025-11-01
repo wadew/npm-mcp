@@ -10,8 +10,6 @@ Tests cover:
 - Log level configuration
 """
 
-
-
 from npm_mcp.utils.logging import (
     CredentialRedactor,
     bind_context,

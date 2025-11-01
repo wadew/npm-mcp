@@ -126,17 +126,26 @@ def create_server_lifespan() -> Callable[[FastMCP], AsyncIterator[ServerContext]
         auth_manager = AuthManager(config)
         instance_manager = InstanceManager(config, auth_manager)
 
-        # Pre-authenticate default instance if configured
+        # Pre-authenticate default instance if configured (non-blocking)
         default_instance = config.get_default_instance()
         if default_instance:
-            await auth_manager.get_valid_token(default_instance.name)
+            try:
+                await auth_manager.get_valid_token(default_instance.name)
+            except Exception as e:
+                # Log warning but don't crash - authentication will be retried when tools are called
+                logger.warning(
+                    "failed_to_authenticate_default_instance_during_startup",
+                    instance_name=default_instance.name,
+                    error=str(e),
+                    message="Authentication will be retried when tools are invoked",
+                )
 
         # Create server context
         context = ServerContext(
             config=config,
             auth_manager=auth_manager,
             instance_manager=instance_manager,
-            logger=logger
+            logger=logger,
         )
 
         try:
@@ -187,5 +196,5 @@ def create_mcp_server() -> FastMCP:
             "natural language. Supports multi-instance management, proxy hosts, "
             "SSL certificates, access lists, and more."
         ),
-        lifespan=lifespan_fn  # type: ignore[arg-type]
+        lifespan=lifespan_fn,  # type: ignore[arg-type]
     )

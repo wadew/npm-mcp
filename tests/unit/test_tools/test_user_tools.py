@@ -146,9 +146,7 @@ class TestListUsers:
         result = await npm_list_users(instance_name="production", ctx=mock_mcp_context)
 
         # Verify correct instance was selected
-        mock_server_context.instance_manager.get_client.assert_called_once_with(
-            "production"
-        )
+        mock_server_context.instance_manager.get_client.assert_called_once_with("production")
 
         assert result["success"] is True
         assert result["total"] == 2
@@ -567,9 +565,7 @@ class TestManageUserChangePassword:
         assert "required" in result["error"].lower()
 
     @pytest.mark.asyncio
-    async def test_change_password_incorrect_current(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_change_password_incorrect_current(self, mock_mcp_context, mock_server_context):
         """Test changing password with incorrect current password."""
         from npm_mcp.tools.user import npm_manage_user
 
@@ -595,9 +591,7 @@ class TestManageUserChangePassword:
         assert "error" in result
 
     @pytest.mark.asyncio
-    async def test_change_password_weak_password(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_change_password_weak_password(self, mock_mcp_context, mock_server_context):
         """Test changing password to a weak password."""
         from npm_mcp.tools.user import npm_manage_user
 
@@ -662,9 +656,7 @@ class TestPasswordSecurity:
                 assert "password" not in call_str.lower() or "***" in call_str
 
     @pytest.mark.asyncio
-    async def test_password_masked_in_error_messages(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_password_masked_in_error_messages(self, mock_mcp_context, mock_server_context):
         """Test that passwords are masked in error messages."""
         from npm_mcp.tools.user import npm_manage_user
 

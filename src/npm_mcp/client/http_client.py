@@ -21,6 +21,7 @@ import structlog
 from tenacity import (
     AsyncRetrying,
     RetryError,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
@@ -38,9 +39,7 @@ def _should_retry_on_http_error(exception: BaseException) -> bool:
         True if the exception is retryable, False otherwise.
     """
     # Retry on connection errors, timeouts, and network errors
-    if isinstance(
-        exception, (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError)
-    ):
+    if isinstance(exception, (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError)):
         return True
 
     # Retry on 5xx server errors (500, 502, 503, 504)
@@ -115,7 +114,7 @@ class HTTPClient:
         self,
         method: str,
         url: str,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make an HTTP request with automatic retry logic.
 
@@ -157,7 +156,7 @@ class HTTPClient:
                 min=self.retry_min_wait,
                 max=self.retry_max_wait,
             ),
-            retry=should_retry,
+            retry=retry_if_exception(should_retry),
         )
 
         try:
@@ -188,6 +187,9 @@ class HTTPClient:
             # Extract the original exception from RetryError
             if e.last_attempt.failed:
                 original_exception = e.last_attempt.exception()
+                if not isinstance(original_exception, BaseException):
+                    # This should never happen, but satisfy mypy
+                    raise e
 
                 # Handle different exception types
                 if isinstance(original_exception, httpx.HTTPStatusError):
@@ -224,6 +226,9 @@ class HTTPClient:
                 # For any other exception
                 raise original_exception from e
 
+            # If we get here, last_attempt didn't fail (shouldn't happen)
+            raise e
+
         except httpx.HTTPStatusError as e:
             # For 4xx errors that shouldn't be retried
             if e.response.status_code < 500:
@@ -233,7 +238,11 @@ class HTTPClient:
                     url=url,
                     status_code=e.response.status_code,
                 )
-                raise
+            raise
+
+        # This line should never be reached, but satisfies mypy
+        msg = "Unreachable code"
+        raise RuntimeError(msg)  # pragma: no cover
 
     async def get(
         self,
@@ -241,7 +250,7 @@ class HTTPClient:
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         timeout: int | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a GET request.
 
@@ -271,7 +280,7 @@ class HTTPClient:
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         timeout: int | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a POST request.
 
@@ -301,7 +310,7 @@ class HTTPClient:
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         timeout: int | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a PUT request.
 
@@ -330,7 +339,7 @@ class HTTPClient:
         url: str,
         headers: dict[str, str] | None = None,
         timeout: int | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a DELETE request.
 
@@ -357,7 +366,7 @@ class HTTPClient:
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         timeout: int | None = None,
-        **kwargs: Any,
+        **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a PATCH request.
 
@@ -391,6 +400,6 @@ class HTTPClient:
         """Async context manager entry."""
         return self
 
-    async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+    async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:  # noqa: ANN401
         """Async context manager exit - cleanup resources."""
         await self.close()

@@ -85,7 +85,8 @@ class Certificate(BaseModel):
             ValueError: If domain_names is empty
         """
         if not v:
-            raise ValueError("domain_names cannot be empty")
+            msg = "domain_names cannot be empty"
+            raise ValueError(msg)
         return v
 
     model_config = {

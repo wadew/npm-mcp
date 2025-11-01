@@ -18,13 +18,15 @@ import re
 from typing import Any, Literal
 
 import structlog
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import FastMCP
+
+from npm_mcp.types import MCPContext
 
 # Initialize logger for this module
 logger = structlog.get_logger(__name__)
 
 
-def get_server_context(ctx: Context[Any, Any, Any]) -> Any:  # noqa: ANN401
+def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
     """
     Extract ServerContext from MCP Context.
 
@@ -54,11 +56,16 @@ def _mask_sensitive_data(data: dict[str, Any]) -> dict[str, Any]:
         - Masks: password, secret, current_password, new_password, old_password
         - Returns "***REDACTED***" for all password fields
     """
-    if not isinstance(data, dict):
-        return data
-
     masked = data.copy()
-    sensitive_keys = {"password", "secret", "current_password", "new_password", "old_password", "current", "old"}
+    sensitive_keys = {
+        "password",
+        "secret",
+        "current_password",
+        "new_password",
+        "old_password",
+        "current",
+        "old",
+    }
 
     for key in masked:
         if key.lower() in sensitive_keys:
@@ -66,7 +73,10 @@ def _mask_sensitive_data(data: dict[str, Any]) -> dict[str, Any]:
         elif isinstance(masked[key], dict):
             masked[key] = _mask_sensitive_data(masked[key])
         elif isinstance(masked[key], list):
-            masked[key] = [_mask_sensitive_data(item) if isinstance(item, dict) else item for item in masked[key]]
+            masked[key] = [
+                _mask_sensitive_data(item) if isinstance(item, dict) else item
+                for item in masked[key]
+            ]
 
     return masked
 
@@ -92,7 +102,7 @@ def _validate_email(email: str) -> bool:
 
 
 async def npm_list_users(
-    ctx: Context[Any, Any, Any],
+    ctx: MCPContext,
     instance_name: str | None = None,
 ) -> dict[str, Any]:
     """
@@ -189,7 +199,7 @@ async def npm_list_users(
 
 async def npm_manage_user(
     operation: Literal["create", "update", "delete", "change_password"],
-    ctx: Context[Any, Any, Any],
+    ctx: MCPContext,
     instance_name: str | None = None,
     user_id: int | None = None,
     name: str | None = None,
@@ -419,7 +429,10 @@ async def npm_manage_user(
         if operation == "change_password":
             # Validate required fields
             if user_id is None or not current_password or not new_password:
-                error_msg = "Missing required fields for change_password: user_id, current_password, new_password"
+                error_msg = (
+                    "Missing required fields for change_password: "
+                    "user_id, current_password, new_password"
+                )
                 server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
                 return {"success": False, "error": error_msg}
 
@@ -454,10 +467,6 @@ async def npm_manage_user(
                 "operation": "change_password",
                 "message": "Password changed successfully",
             }
-
-        error_msg = f"Invalid operation: {operation}"
-        server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
-        return {"success": False, "error": error_msg}
 
     except ValueError as e:
         # Instance not found

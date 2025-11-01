@@ -266,12 +266,14 @@ class TestProxyHostSerialization:
 
     def test_model_validate_from_json_string(self):
         """Test creating ProxyHost from JSON string."""
-        json_str = json.dumps({
-            "domain_names": ["example.com"],
-            "forward_scheme": "http",
-            "forward_host": "192.168.1.100",
-            "forward_port": 8080,
-        })
+        json_str = json.dumps(
+            {
+                "domain_names": ["example.com"],
+                "forward_scheme": "http",
+                "forward_host": "192.168.1.100",
+                "forward_port": 8080,
+            }
+        )
 
         proxy_host = ProxyHost.model_validate_json(json_str)
 

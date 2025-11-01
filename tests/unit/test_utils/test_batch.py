@@ -31,6 +31,7 @@ class TestBatchProcessorBasics:
     @pytest.mark.asyncio
     async def test_batch_processor_simple_success(self):
         """Test successful processing of multiple items."""
+
         # Define a simple async processing function
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             return BulkOperationItemResult(
@@ -59,6 +60,7 @@ class TestBatchProcessorBasics:
     @pytest.mark.asyncio
     async def test_batch_processor_empty_items(self):
         """Test processing empty items list."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             return BulkOperationItemResult(
                 resource_id=item["id"],
@@ -85,6 +87,7 @@ class TestBatchProcessorBasics:
     @pytest.mark.asyncio
     async def test_batch_processor_single_item(self):
         """Test processing a single item."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             return BulkOperationItemResult(
                 resource_id=item["id"],
@@ -194,6 +197,7 @@ class TestConcurrentProcessing:
     @pytest.mark.asyncio
     async def test_concurrent_processing_timing(self):
         """Test that concurrent processing is faster than sequential."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             await asyncio.sleep(0.1)  # 100ms per item
             return BulkOperationItemResult(
@@ -221,6 +225,7 @@ class TestConcurrentProcessing:
     @pytest.mark.asyncio
     async def test_concurrent_processing_multiple_batches(self):
         """Test processing multiple batches sequentially."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             await asyncio.sleep(0.01)
             return BulkOperationItemResult(
@@ -251,6 +256,7 @@ class TestErrorHandling:
     @pytest.mark.asyncio
     async def test_continue_on_error_enabled(self):
         """Test that continue_on_error=True processes all items despite errors."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             if item["id"] == 3:
                 raise ValueError("Simulated error for item 3")
@@ -284,6 +290,7 @@ class TestErrorHandling:
     @pytest.mark.asyncio
     async def test_continue_on_error_disabled(self):
         """Test that continue_on_error=False stops on first error."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             if item["id"] == 2:
                 raise ValueError("Simulated error for item 2")
@@ -309,6 +316,7 @@ class TestErrorHandling:
     @pytest.mark.asyncio
     async def test_mixed_success_and_errors(self):
         """Test processing with mixed success and errors."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             if item["id"] % 2 == 0:  # Even IDs fail
                 raise ValueError(f"Error for item {item['id']}")
@@ -336,6 +344,7 @@ class TestErrorHandling:
     @pytest.mark.asyncio
     async def test_all_items_fail(self):
         """Test graceful handling when all items fail."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             raise ValueError(f"Error for item {item['id']}")
 
@@ -357,6 +366,7 @@ class TestErrorHandling:
     @pytest.mark.asyncio
     async def test_error_reporting(self):
         """Test that error details are captured in results."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             if item["id"] == 2:
                 raise ValueError("Specific error message for debugging")
@@ -418,6 +428,7 @@ class TestDryRunMode:
     @pytest.mark.asyncio
     async def test_dry_run_mode_returns_preview(self):
         """Test that dry_run mode returns preview of changes."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             return BulkOperationItemResult(
                 resource_id=item["id"],
@@ -474,6 +485,7 @@ class TestProgressTracking:
     @pytest.mark.asyncio
     async def test_result_aggregation(self):
         """Test that results are correctly aggregated."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             return BulkOperationItemResult(
                 resource_id=item["id"],
@@ -504,6 +516,7 @@ class TestProgressTracking:
     @pytest.mark.asyncio
     async def test_duration_tracking(self):
         """Test that operation duration is tracked."""
+
         async def process_item(item: dict[str, Any]) -> BulkOperationItemResult:
             await asyncio.sleep(0.05)  # 50ms per item
             return BulkOperationItemResult(

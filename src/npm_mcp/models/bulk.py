@@ -106,7 +106,8 @@ class BulkOperationFilters(BaseModel):
     def validate_expiring_within_days(cls, v: int | None) -> int | None:
         """Validate that expiring_within_days is positive."""
         if v is not None and v <= 0:
-            raise ValueError("expiring_within_days must be positive")
+            msg = "expiring_within_days must be positive"
+            raise ValueError(msg)
         return v
 
     @field_validator("created_after")
@@ -118,7 +119,8 @@ class BulkOperationFilters(BaseModel):
                 # Attempt to parse the date to validate format
                 datetime.fromisoformat(v.replace("Z", "+00:00"))
             except (ValueError, AttributeError) as e:
-                raise ValueError(f"created_after must be a valid ISO 8601 date: {e}")
+                msg = f"created_after must be a valid ISO 8601 date: {e}"
+                raise ValueError(msg) from e
         return v
 
 
@@ -263,7 +265,8 @@ class BulkOperationResult(BaseModel):
     def validate_duration(cls, v: float) -> float:
         """Validate that duration is non-negative."""
         if v < 0:
-            raise ValueError("duration_seconds must be non-negative")
+            msg = "duration_seconds must be non-negative"
+            raise ValueError(msg)
         return v
 
     @model_validator(mode="after")
@@ -278,31 +281,29 @@ class BulkOperationResult(BaseModel):
         """
         # Validate total_items
         if self.total_items != len(self.results):
-            raise ValueError(
+            msg = (
                 f"total_items ({self.total_items}) must match "
                 f"length of results list ({len(self.results)})"
             )
+            raise ValueError(msg)
 
         # Count actual successes and failures
-        actual_successful = sum(
-            1 for item in self.results if item.status == ItemStatus.SUCCESS
-        )
-        actual_failed = sum(
-            1 for item in self.results if item.status == ItemStatus.ERROR
-        )
+        actual_successful = sum(1 for item in self.results if item.status == ItemStatus.SUCCESS)
+        actual_failed = sum(1 for item in self.results if item.status == ItemStatus.ERROR)
 
         # Validate successful count
         if self.successful != actual_successful:
-            raise ValueError(
+            msg = (
                 f"successful count ({self.successful}) does not match "
                 f"actual SUCCESS items ({actual_successful})"
             )
+            raise ValueError(msg)
 
         # Validate failed count
         if self.failed != actual_failed:
-            raise ValueError(
-                f"failed count ({self.failed}) does not match "
-                f"actual ERROR items ({actual_failed})"
+            msg = (
+                f"failed count ({self.failed}) does not match actual ERROR items ({actual_failed})"
             )
+            raise ValueError(msg)
 
         return self

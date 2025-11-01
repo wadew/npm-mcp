@@ -20,7 +20,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import yaml
-from mcp.server.fastmcp import Context
 
 from npm_mcp.models.bulk import (
     BulkOperationItemResult,
@@ -28,10 +27,11 @@ from npm_mcp.models.bulk import (
     OperationType,
     ResourceType,
 )
+from npm_mcp.types import MCPContext
 from npm_mcp.utils.batch import BatchProcessor, BatchProcessorConfig
 
 
-def get_server_context(ctx: Context) -> Any:
+def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
     """
     Extract ServerContext from MCP Context.
 
@@ -45,7 +45,7 @@ def get_server_context(ctx: Context) -> Any:
 
 
 async def renew_certificates(
-    ctx: Context,
+    ctx: MCPContext,
     cert_ids: list[int] | None = None,
     expiring_within_days: int | None = None,
     instance_name: str | None = None,
@@ -123,9 +123,7 @@ async def renew_certificates(
                 if expires_on_str:
                     try:
                         # Parse ISO format and ensure timezone awareness
-                        expires_on = datetime.fromisoformat(
-                            expires_on_str.replace("Z", "+00:00")
-                        )
+                        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
                         # Make naive datetimes timezone-aware (assume UTC)
                         if expires_on.tzinfo is None:
                             expires_on = expires_on.replace(tzinfo=UTC)
@@ -211,7 +209,7 @@ async def renew_certificates(
 
 
 async def toggle_hosts(
-    ctx: Context,
+    ctx: MCPContext,
     action: str,
     host_ids: list[int] | None = None,
     domain_pattern: str | None = None,
@@ -279,7 +277,10 @@ async def toggle_hosts(
         if host_ids is None and domain_pattern is None and enabled_only is None:
             return {
                 "success": False,
-                "error": "Either host_ids or filter (domain_pattern, enabled_only) must be provided",
+                "error": (
+                    "Either host_ids or filter (domain_pattern, "
+                    "enabled_only) must be provided"
+                ),
             }
 
         # Get NPM client for the instance
@@ -395,7 +396,7 @@ async def toggle_hosts(
 
 
 async def delete_resources(
-    ctx: Context,
+    ctx: MCPContext,
     resource_type: ResourceType,
     resource_ids: list[int] | None = None,
     domain_pattern: str | None = None,
@@ -590,7 +591,7 @@ async def delete_resources(
 
 
 async def export_config(
-    ctx: Context,
+    ctx: MCPContext,
     resource_types: list[ResourceType] | None = None,
     resource_ids: list[int] | None = None,
     format: str = "json",
@@ -874,7 +875,7 @@ async def export_config(
 
 
 async def import_config(
-    ctx: Context,
+    ctx: MCPContext,
     import_data: dict[str, Any] | None = None,
     import_data_json: str | None = None,
     import_data_yaml: str | None = None,
@@ -948,7 +949,7 @@ async def import_config(
             except json.JSONDecodeError as e:
                 return {
                     "success": False,
-                    "error": f"Invalid JSON format: {str(e)}",
+                    "error": f"Invalid JSON format: {e!s}",
                 }
         elif import_data_yaml:
             try:
@@ -956,12 +957,15 @@ async def import_config(
             except yaml.YAMLError as e:
                 return {
                     "success": False,
-                    "error": f"Invalid YAML format: {str(e)}",
+                    "error": f"Invalid YAML format: {e!s}",
                 }
         else:
             return {
                 "success": False,
-                "error": "At least one of import_data, import_data_json, or import_data_yaml must be provided",
+                "error": (
+                    "At least one of import_data, import_data_json, or "
+                    "import_data_yaml must be provided"
+                ),
             }
 
         if not isinstance(data, dict):
@@ -1113,9 +1117,7 @@ async def import_config(
 
         # Determine overall status
         total_items = len(results)
-        if total_items == 0:
-            status = "completed"
-        elif failed_count == 0:
+        if total_items == 0 or failed_count == 0:
             status = "completed"
         elif successful_count == 0:
             status = "failed"
@@ -1165,7 +1167,7 @@ async def import_config(
         return {"success": False, "error": str(e)}
 
 
-def register_bulk_tools(server: Any) -> None:
+def register_bulk_tools(server: Any) -> None:  # noqa: ANN401
     """
     Register bulk operation MCP tools with the FastMCP server.
 
@@ -1183,9 +1185,11 @@ def register_bulk_tools(server: Any) -> None:
         >>> register_bulk_tools(server)
         >>> server.run(transport="stdio")
     """
+
     # Register unified bulk operations tool
-    @server.tool()
+    @server.tool()  # type: ignore[misc]
     async def npm_bulk_operations(
+        ctx: MCPContext,
         operation: str,
         # Renew certificates parameters
         cert_ids: list[int] | None = None,
@@ -1223,7 +1227,8 @@ def register_bulk_tools(server: Any) -> None:
         5. import_config: Import NPM configuration from JSON/YAML
 
         Args:
-            operation: Operation type (renew_certificates|toggle_hosts|delete_resources|export_config|import_config)
+            operation: Operation type (renew_certificates|toggle_hosts|
+                delete_resources|export_config|import_config)
 
             # Renew certificates parameters:
             cert_ids: List of certificate IDs to renew (optional)
@@ -1275,10 +1280,7 @@ def register_bulk_tools(server: Any) -> None:
             ...     format="json"
             ... )
         """
-        # Get context from server (FastMCP injects this automatically)
-        from mcp.server.fastmcp import Context
-
-        ctx = Context.get_current()
+        # Context is injected automatically by FastMCP
 
         # Route to appropriate operation
         if operation == "renew_certificates":
@@ -1291,7 +1293,7 @@ def register_bulk_tools(server: Any) -> None:
                 batch_size=batch_size,
                 continue_on_error=continue_on_error,
             )
-        elif operation == "toggle_hosts":
+        if operation == "toggle_hosts":
             if not action:
                 return {
                     "success": False,
@@ -1308,7 +1310,7 @@ def register_bulk_tools(server: Any) -> None:
                 batch_size=batch_size,
                 continue_on_error=continue_on_error,
             )
-        elif operation == "delete_resources":
+        if operation == "delete_resources":
             if not resource_type:
                 return {
                     "success": False,
@@ -1331,7 +1333,7 @@ def register_bulk_tools(server: Any) -> None:
                 batch_size=batch_size,
                 continue_on_error=continue_on_error,
             )
-        elif operation == "export_config":
+        if operation == "export_config":
             if not resource_types:
                 return {
                     "success": False,
@@ -1343,7 +1345,7 @@ def register_bulk_tools(server: Any) -> None:
             except ValueError as e:
                 return {
                     "success": False,
-                    "error": f"Invalid resource_type: {str(e)}",
+                    "error": f"Invalid resource_type: {e!s}",
                 }
             return await export_config(
                 ctx=ctx,
@@ -1354,7 +1356,7 @@ def register_bulk_tools(server: Any) -> None:
                 dry_run=dry_run,
                 continue_on_error=continue_on_error,
             )
-        elif operation == "import_config":
+        if operation == "import_config":
             return await import_config(
                 ctx=ctx,
                 import_data=import_data,
@@ -1366,8 +1368,11 @@ def register_bulk_tools(server: Any) -> None:
                 batch_size=batch_size,
                 continue_on_error=continue_on_error,
             )
-        else:
-            return {
-                "success": False,
-                "error": f"Unknown operation: {operation}. Must be one of: renew_certificates, toggle_hosts, delete_resources, export_config, import_config",
-            }
+        return {
+            "success": False,
+            "error": (
+                f"Unknown operation: {operation}. "
+                "Must be one of: renew_certificates, toggle_hosts, "
+                "delete_resources, export_config, import_config"
+            ),
+        }

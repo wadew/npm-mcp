@@ -14,12 +14,19 @@ Test Coverage:
 - Integration with InstanceManager and NPM client
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 # Test fixtures and data
+
+
+def create_mock_response(data):
+    """Create a mock response object with .json() method."""
+    mock_response = MagicMock()
+    mock_response.json = MagicMock(return_value=data)
+    return mock_response
 
 
 @pytest.fixture
@@ -49,9 +56,9 @@ def sample_certificate_data():
         "provider": "letsencrypt",
         "nice_name": "Example Certificate",
         "domain_names": ["example.com", "www.example.com"],
-        "expires_on": (datetime.now() + timedelta(days=60)).isoformat(),
-        "created_on": datetime.now().isoformat(),
-        "modified_on": datetime.now().isoformat(),
+        "expires_on": (datetime.now(UTC) + timedelta(days=60)).isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
+        "modified_on": datetime.now(UTC).isoformat(),
         "meta": {
             "letsencrypt_email": "admin@example.com",
             "letsencrypt_agree": True,
@@ -68,8 +75,8 @@ def sample_expiring_certificate():
         "provider": "letsencrypt",
         "nice_name": "Expiring Soon",
         "domain_names": ["old.example.com"],
-        "expires_on": (datetime.now() + timedelta(days=15)).isoformat(),
-        "created_on": datetime.now().isoformat(),
+        "expires_on": (datetime.now(UTC) + timedelta(days=15)).isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
         "meta": {},
     }
 
@@ -91,10 +98,8 @@ class TestListCertificates:
 
         # Setup mock client
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=[sample_certificate_data])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.get = AsyncMock(return_value=create_mock_response([sample_certificate_data]))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_certificates(mock_mcp_context)
@@ -121,11 +126,11 @@ class TestListCertificates:
         # Setup mock client
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(
-            return_value=[sample_certificate_data, sample_expiring_certificate]
+            return_value=create_mock_response(
+                [sample_certificate_data, sample_expiring_certificate]
+            )
         )
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_certificates(
@@ -153,11 +158,9 @@ class TestListCertificates:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(
-            return_value=[sample_certificate_data, custom_cert]
+            return_value=create_mock_response([sample_certificate_data, custom_cert])
         )
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_certificates(mock_mcp_context, provider="letsencrypt")
@@ -175,15 +178,11 @@ class TestListCertificates:
         from npm_mcp.tools.certificate import npm_list_certificates
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=[sample_certificate_data])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.get = AsyncMock(return_value=create_mock_response([sample_certificate_data]))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
-        result = await npm_list_certificates(
-            mock_mcp_context, domain_filter="example.com"
-        )
+        result = await npm_list_certificates(mock_mcp_context, domain_filter="example.com")
 
         # Verify
         assert result["success"] is True
@@ -191,17 +190,13 @@ class TestListCertificates:
         assert "example.com" in result["certificates"][0]["domain_names"]
 
     @pytest.mark.asyncio
-    async def test_list_certificates_empty_result(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_list_certificates_empty_result(self, mock_mcp_context, mock_server_context):
         """Test listing certificates when none exist."""
         from npm_mcp.tools.certificate import npm_list_certificates
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=[])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.get = AsyncMock(return_value=create_mock_response([]))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_certificates(mock_mcp_context)
@@ -219,32 +214,24 @@ class TestListCertificates:
         from npm_mcp.tools.certificate import npm_list_certificates
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=[sample_certificate_data])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.get = AsyncMock(return_value=create_mock_response([sample_certificate_data]))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_certificates(mock_mcp_context, instance_name="production")
 
         # Verify
         assert result["success"] is True
-        mock_server_context.instance_manager.get_client.assert_called_once_with(
-            "production"
-        )
+        mock_server_context.instance_manager.get_client.assert_called_once_with("production")
 
     @pytest.mark.asyncio
-    async def test_list_certificates_api_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_list_certificates_api_error(self, mock_mcp_context, mock_server_context):
         """Test handling API errors when listing certificates."""
         from npm_mcp.tools.certificate import npm_list_certificates
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(side_effect=Exception("API connection failed"))
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_certificates(mock_mcp_context)
@@ -271,10 +258,8 @@ class TestManageCertificateCreate:
         from npm_mcp.tools.certificate import npm_manage_certificate
 
         mock_client = AsyncMock()
-        mock_client.post = AsyncMock(return_value=sample_certificate_data)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.post = AsyncMock(return_value=create_mock_response(sample_certificate_data))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_certificate(
@@ -320,10 +305,8 @@ class TestManageCertificateCreate:
         }
 
         mock_client = AsyncMock()
-        mock_client.post = AsyncMock(return_value=cert_data)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.post = AsyncMock(return_value=create_mock_response(cert_data))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_certificate(
@@ -348,9 +331,7 @@ class TestManageCertificateCreate:
         assert call_args["meta"]["dns_provider"] == "cloudflare"
 
     @pytest.mark.asyncio
-    async def test_create_custom_certificate(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_create_custom_certificate(self, mock_mcp_context, mock_server_context):
         """Test creating a custom uploaded certificate."""
         from npm_mcp.tools.certificate import npm_manage_certificate
 
@@ -362,10 +343,8 @@ class TestManageCertificateCreate:
         }
 
         mock_client = AsyncMock()
-        mock_client.post = AsyncMock(return_value=cert_data)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.post = AsyncMock(return_value=create_mock_response(cert_data))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_certificate(
@@ -404,14 +383,10 @@ class TestManageCertificateCreate:
         # Verify
         assert result["success"] is False
         assert "error" in result
-        assert "domain_names" in result["error"].lower() or "required" in result[
-            "error"
-        ].lower()
+        assert "domain_names" in result["error"].lower() or "required" in result["error"].lower()
 
     @pytest.mark.asyncio
-    async def test_create_certificate_invalid_provider(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_create_certificate_invalid_provider(self, mock_mcp_context, mock_server_context):
         """Test creating certificate with invalid provider."""
         from npm_mcp.tools.certificate import npm_manage_certificate
 
@@ -443,10 +418,8 @@ class TestManageCertificateUpdate:
         updated_cert["nice_name"] = "Updated Certificate Name"
 
         mock_client = AsyncMock()
-        mock_client.put = AsyncMock(return_value=updated_cert)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.put = AsyncMock(return_value=create_mock_response(updated_cert))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_certificate(
@@ -475,10 +448,8 @@ class TestManageCertificateUpdate:
         updated_cert["domain_names"] = ["example.com", "www.example.com", "api.example.com"]
 
         mock_client = AsyncMock()
-        mock_client.put = AsyncMock(return_value=updated_cert)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.put = AsyncMock(return_value=create_mock_response(updated_cert))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_certificate(
@@ -493,9 +464,7 @@ class TestManageCertificateUpdate:
         assert len(result["certificate"]["domain_names"]) == 3
 
     @pytest.mark.asyncio
-    async def test_update_certificate_missing_cert_id(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_update_certificate_missing_cert_id(self, mock_mcp_context, mock_server_context):
         """Test updating certificate without providing cert_id."""
         from npm_mcp.tools.certificate import npm_manage_certificate
 
@@ -506,9 +475,7 @@ class TestManageCertificateUpdate:
 
         # Verify
         assert result["success"] is False
-        assert "cert_id" in result["error"].lower() or "required" in result[
-            "error"
-        ].lower()
+        assert "cert_id" in result["error"].lower() or "required" in result["error"].lower()
 
 
 class TestManageCertificateRenew:
@@ -522,18 +489,14 @@ class TestManageCertificateRenew:
         from npm_mcp.tools.certificate import npm_manage_certificate
 
         renewed_cert = sample_certificate_data.copy()
-        renewed_cert["expires_on"] = (datetime.now() + timedelta(days=90)).isoformat()
+        renewed_cert["expires_on"] = (datetime.now(UTC) + timedelta(days=90)).isoformat()
 
         mock_client = AsyncMock()
-        mock_client.post = AsyncMock(return_value=renewed_cert)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.post = AsyncMock(return_value=create_mock_response(renewed_cert))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
-        result = await npm_manage_certificate(
-            mock_mcp_context, operation="renew", cert_id=5
-        )
+        result = await npm_manage_certificate(mock_mcp_context, operation="renew", cert_id=5)
 
         # Verify
         assert result["success"] is True
@@ -542,9 +505,7 @@ class TestManageCertificateRenew:
         mock_client.post.assert_called_once_with("/api/nginx/certificates/5/renew")
 
     @pytest.mark.asyncio
-    async def test_renew_certificate_missing_cert_id(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_renew_certificate_missing_cert_id(self, mock_mcp_context, mock_server_context):
         """Test renewing certificate without providing cert_id."""
         from npm_mcp.tools.certificate import npm_manage_certificate
 
@@ -553,31 +514,23 @@ class TestManageCertificateRenew:
 
         # Verify
         assert result["success"] is False
-        assert "cert_id" in result["error"].lower() or "required" in result[
-            "error"
-        ].lower()
+        assert "cert_id" in result["error"].lower() or "required" in result["error"].lower()
 
 
 class TestManageCertificateDelete:
     """Test suite for npm_manage_certificate delete operations."""
 
     @pytest.mark.asyncio
-    async def test_delete_certificate(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_delete_certificate(self, mock_mcp_context, mock_server_context):
         """Test deleting a certificate."""
         from npm_mcp.tools.certificate import npm_manage_certificate
 
         mock_client = AsyncMock()
         mock_client.delete = AsyncMock(return_value={"success": True})
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
-        result = await npm_manage_certificate(
-            mock_mcp_context, operation="delete", cert_id=5
-        )
+        result = await npm_manage_certificate(mock_mcp_context, operation="delete", cert_id=5)
 
         # Verify
         assert result["success"] is True
@@ -586,9 +539,7 @@ class TestManageCertificateDelete:
         mock_client.delete.assert_called_once_with("/api/nginx/certificates/5")
 
     @pytest.mark.asyncio
-    async def test_delete_certificate_missing_cert_id(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_delete_certificate_missing_cert_id(self, mock_mcp_context, mock_server_context):
         """Test deleting certificate without providing cert_id."""
         from npm_mcp.tools.certificate import npm_manage_certificate
 
@@ -605,15 +556,11 @@ class TestManageCertificateDelete:
         from npm_mcp.tools.certificate import npm_manage_certificate
 
         # Execute
-        result = await npm_manage_certificate(
-            mock_mcp_context, operation="invalid_op", cert_id=5
-        )
+        result = await npm_manage_certificate(mock_mcp_context, operation="invalid_op", cert_id=5)
 
         # Verify
         assert result["success"] is False
-        assert "operation" in result["error"].lower() or "invalid" in result[
-            "error"
-        ].lower()
+        assert "operation" in result["error"].lower() or "invalid" in result["error"].lower()
 
 
 # ============================================================================
@@ -625,9 +572,7 @@ class TestValidateCertificate:
     """Test suite for npm_validate_certificate tool."""
 
     @pytest.mark.asyncio
-    async def test_validate_certificate_valid_config(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_validate_certificate_valid_config(self, mock_mcp_context, mock_server_context):
         """Test validating a valid certificate configuration."""
         from npm_mcp.tools.certificate import npm_validate_certificate
 
@@ -650,10 +595,8 @@ class TestValidateCertificate:
         }
 
         mock_client = AsyncMock()
-        mock_client.post = AsyncMock(return_value=validation_result)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.post = AsyncMock(return_value=create_mock_response(validation_result))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_validate_certificate(
@@ -669,9 +612,7 @@ class TestValidateCertificate:
         assert len(result["validation_results"]) >= 2
 
     @pytest.mark.asyncio
-    async def test_validate_certificate_invalid_domain(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_validate_certificate_invalid_domain(self, mock_mcp_context, mock_server_context):
         """Test validating certificate with invalid domain."""
         from npm_mcp.tools.certificate import npm_validate_certificate
 
@@ -689,10 +630,8 @@ class TestValidateCertificate:
         }
 
         mock_client = AsyncMock()
-        mock_client.post = AsyncMock(return_value=validation_result)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.post = AsyncMock(return_value=create_mock_response(validation_result))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_validate_certificate(
@@ -722,10 +661,8 @@ class TestValidateCertificate:
         }
 
         mock_client = AsyncMock()
-        mock_client.post = AsyncMock(return_value=validation_result)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.post = AsyncMock(return_value=create_mock_response(validation_result))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_validate_certificate(
@@ -748,26 +685,20 @@ class TestValidateCertificate:
         from npm_mcp.tools.certificate import npm_validate_certificate
 
         # Execute
-        result = await npm_validate_certificate(
-            mock_mcp_context, provider="letsencrypt"
-        )
+        result = await npm_validate_certificate(mock_mcp_context, provider="letsencrypt")
 
         # Verify
         assert result["success"] is False
         assert "error" in result
 
     @pytest.mark.asyncio
-    async def test_validate_certificate_api_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_validate_certificate_api_error(self, mock_mcp_context, mock_server_context):
         """Test handling API errors during validation (graceful degradation)."""
         from npm_mcp.tools.certificate import npm_validate_certificate
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(side_effect=Exception("API error"))
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_validate_certificate(

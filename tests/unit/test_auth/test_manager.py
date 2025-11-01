@@ -289,9 +289,7 @@ class TestTokenExpiration:
         with pytest.raises(ValueError, match="Token missing expiration claim"):
             auth_manager.is_token_expired(token_no_exp)
 
-    def test_is_token_expiring_soon(
-        self, config_with_credentials: Config
-    ) -> None:
+    def test_is_token_expiring_soon(self, config_with_credentials: Config) -> None:
         """Test detection of tokens expiring soon (within 5 minutes)."""
         auth_manager = AuthManager(config_with_credentials)
 
@@ -370,9 +368,7 @@ class TestNPMAuthentication:
             assert call_args[0][0] == expected_url or call_args.kwargs.get("url") == expected_url
 
     @pytest.mark.asyncio
-    async def test_authenticate_with_http_not_https(
-        self, npm_auth_response: dict
-    ) -> None:
+    async def test_authenticate_with_http_not_https(self, npm_auth_response: dict) -> None:
         """Test authentication with HTTP instead of HTTPS."""
         config = Config(
             instances=[
@@ -423,9 +419,7 @@ class TestNPMAuthentication:
             assert auth_manager._token_cache["test-instance"] == token
 
     @pytest.mark.asyncio
-    async def test_authenticate_instance_not_found(
-        self, config_with_credentials: Config
-    ) -> None:
+    async def test_authenticate_instance_not_found(self, config_with_credentials: Config) -> None:
         """Test authentication with non-existent instance name."""
         auth_manager = AuthManager(config_with_credentials)
 
@@ -454,9 +448,7 @@ class TestAuthenticationErrorHandling:
             mock_response.json.return_value = {"error": {"message": "Invalid credentials"}}
             # Make raise_for_status raise an HTTPStatusError
             mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-                "401 Unauthorized",
-                request=MagicMock(),
-                response=mock_response
+                "401 Unauthorized", request=MagicMock(), response=mock_response
             )
             mock_post.return_value = mock_response
 
@@ -476,9 +468,7 @@ class TestAuthenticationErrorHandling:
             mock_response.text = "Internal Server Error"
             # Make raise_for_status raise an HTTPStatusError
             mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-                "500 Internal Server Error",
-                request=MagicMock(),
-                response=mock_response
+                "500 Internal Server Error", request=MagicMock(), response=mock_response
             )
             mock_post.return_value = mock_response
 
@@ -486,9 +476,7 @@ class TestAuthenticationErrorHandling:
                 await auth_manager.authenticate("test-instance")
 
     @pytest.mark.asyncio
-    async def test_authenticate_network_error(
-        self, config_with_credentials: Config
-    ) -> None:
+    async def test_authenticate_network_error(self, config_with_credentials: Config) -> None:
         """Test authentication failure with network error."""
         auth_manager = AuthManager(config_with_credentials)
 
@@ -499,9 +487,7 @@ class TestAuthenticationErrorHandling:
                 await auth_manager.authenticate("test-instance")
 
     @pytest.mark.asyncio
-    async def test_authenticate_timeout_error(
-        self, config_with_credentials: Config
-    ) -> None:
+    async def test_authenticate_timeout_error(self, config_with_credentials: Config) -> None:
         """Test authentication failure with timeout."""
         auth_manager = AuthManager(config_with_credentials)
 
@@ -538,9 +524,7 @@ class TestCredentialValidation:
     """Test credential validation."""
 
     @pytest.mark.asyncio
-    async def test_authenticate_missing_credentials(
-        self, config_no_auth: Config
-    ) -> None:
+    async def test_authenticate_missing_credentials(self, config_no_auth: Config) -> None:
         """Test authentication fails when credentials are missing."""
         auth_manager = AuthManager(config_no_auth)
 
@@ -574,9 +558,7 @@ class TestCredentialValidation:
         auth_manager = AuthManager(config)
         assert auth_manager._has_credentials(instance_config_with_token)
 
-    def test_has_credentials_with_no_auth(
-        self, instance_config_no_auth: InstanceConfig
-    ) -> None:
+    def test_has_credentials_with_no_auth(self, instance_config_no_auth: InstanceConfig) -> None:
         """Test credential check with no authentication."""
         config = Config(instances=[instance_config_no_auth], settings=GlobalSettings())
         auth_manager = AuthManager(config)
@@ -645,6 +627,7 @@ class TestTokenCaching:
             token = await auth_manager.get_valid_token("test-instance")
             assert token == npm_auth_response["token"]
             mock_post.assert_called_once()
+
 
 # ============================================================================
 # Disk Token Caching Tests
@@ -721,7 +704,11 @@ class TestDiskTokenCaching:
 
     @pytest.mark.asyncio
     async def test_auth_manager_disk_cache_expired_token_refreshes(
-        self, config_with_credentials: Config, tmp_path, expired_jwt_token: str, valid_jwt_token: str
+        self,
+        config_with_credentials: Config,
+        tmp_path,
+        expired_jwt_token: str,
+        valid_jwt_token: str,
     ) -> None:
         """Test that expired tokens in disk cache trigger re-authentication."""
         from npm_mcp.auth.token_cache import TokenCache
@@ -890,9 +877,7 @@ class TestMultiInstanceIntegration:
     """Test multi-instance token management with disk caching."""
 
     @pytest.mark.asyncio
-    async def test_multiple_instances_with_disk_cache(
-        self, tmp_path, valid_jwt_token: str
-    ) -> None:
+    async def test_multiple_instances_with_disk_cache(self, tmp_path, valid_jwt_token: str) -> None:
         """Test managing tokens for multiple instances with disk cache."""
         from npm_mcp.auth.token_cache import TokenCache
         from npm_mcp.config.encryption import CredentialEncryptor
@@ -968,9 +953,7 @@ class TestMultiInstanceIntegration:
             assert loaded_token == expected_token
 
     @pytest.mark.asyncio
-    async def test_concurrent_instance_authentication(
-        self, tmp_path, valid_jwt_token: str
-    ) -> None:
+    async def test_concurrent_instance_authentication(self, tmp_path, valid_jwt_token: str) -> None:
         """Test concurrent authentication for multiple instances."""
         import asyncio
 
@@ -1007,10 +990,7 @@ class TestMultiInstanceIntegration:
             mock_client.post.return_value = mock_response
 
             # Authenticate all instances concurrently
-            tasks = [
-                auth_manager.authenticate(f"instance_{i}")
-                for i in range(5)
-            ]
+            tasks = [auth_manager.authenticate(f"instance_{i}") for i in range(5)]
             results = await asyncio.gather(*tasks)
 
             # All should succeed

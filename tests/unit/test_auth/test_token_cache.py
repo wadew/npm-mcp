@@ -197,9 +197,7 @@ class TestTokenCacheLoad:
 
         assert loaded_token == valid_token
 
-    def test_load_token_returns_none_if_file_not_exists(
-        self, token_cache: TokenCache
-    ) -> None:
+    def test_load_token_returns_none_if_file_not_exists(self, token_cache: TokenCache) -> None:
         """Test that load_token returns None if cache file doesn't exist."""
         instance_name = "nonexistent"
 
@@ -251,9 +249,7 @@ class TestTokenCacheLoad:
 
         assert loaded_token is None
 
-    def test_load_token_handles_invalid_jwt_format(
-        self, token_cache: TokenCache
-    ) -> None:
+    def test_load_token_handles_invalid_jwt_format(self, token_cache: TokenCache) -> None:
         """Test that load_token handles invalid JWT format gracefully."""
         instance_name = "production"
         invalid_token = "not.a.valid.jwt.token.format"
@@ -287,9 +283,7 @@ class TestTokenCacheDelete:
         # Verify cache file is deleted
         assert not cache_file.exists()
 
-    def test_delete_token_handles_nonexistent_cache(
-        self, token_cache: TokenCache
-    ) -> None:
+    def test_delete_token_handles_nonexistent_cache(self, token_cache: TokenCache) -> None:
         """Test that delete_token handles nonexistent cache gracefully."""
         instance_name = "nonexistent"
 
@@ -341,9 +335,7 @@ class TestTokenCacheClear:
         for instance in instances:
             assert not (temp_cache_dir / f"{instance}.token").exists()
 
-    def test_clear_all_handles_empty_cache_dir(
-        self, token_cache: TokenCache
-    ) -> None:
+    def test_clear_all_handles_empty_cache_dir(self, token_cache: TokenCache) -> None:
         """Test that clear_all handles empty cache directory gracefully."""
         # Should not raise an exception
         token_cache.clear_all()
@@ -375,9 +367,7 @@ class TestTokenCacheClear:
 class TestTokenCacheIntegration:
     """Integration tests for TokenCache."""
 
-    def test_full_cache_lifecycle(
-        self, token_cache: TokenCache, valid_token: str
-    ) -> None:
+    def test_full_cache_lifecycle(self, token_cache: TokenCache, valid_token: str) -> None:
         """Test complete cache lifecycle: save, load, delete."""
         instance_name = "production"
 
@@ -395,9 +385,7 @@ class TestTokenCacheIntegration:
         loaded_token = token_cache.load_token(instance_name)
         assert loaded_token is None
 
-    def test_multiple_instances_isolation(
-        self, token_cache: TokenCache
-    ) -> None:
+    def test_multiple_instances_isolation(self, token_cache: TokenCache) -> None:
         """Test that tokens for different instances are isolated."""
         # Create unique valid tokens for each instance
         instances = {}

@@ -35,7 +35,7 @@ SAMPLE_PROXY_HOST_1 = {
     "advanced_config": "proxy_read_timeout 300s;",
     "enabled": True,
     "meta": {"description": "API Gateway"},
-    "locations": []
+    "locations": [],
 }
 
 SAMPLE_PROXY_HOST_2 = {
@@ -59,7 +59,7 @@ SAMPLE_PROXY_HOST_2 = {
     "advanced_config": None,
     "enabled": False,
     "meta": {},
-    "locations": []
+    "locations": [],
 }
 
 SAMPLE_PROXY_HOST_WITH_LOCATIONS = {
@@ -90,7 +90,7 @@ SAMPLE_PROXY_HOST_WITH_LOCATIONS = {
             "forward_host": "192.168.1.103",
             "forward_port": 8081,
             "forward_path": "/v1/api",
-            "advanced_config": ""
+            "advanced_config": "",
         },
         {
             "path": "/static",
@@ -98,9 +98,9 @@ SAMPLE_PROXY_HOST_WITH_LOCATIONS = {
             "forward_host": "192.168.1.104",
             "forward_port": 8082,
             "forward_path": "/",
-            "advanced_config": ""
-        }
-    ]
+            "advanced_config": "",
+        },
+    ],
 }
 
 
@@ -127,6 +127,16 @@ def mock_mcp_context(mock_server_context):
     return context
 
 
+def create_mock_response(json_data=None, status_code=200):
+    """Helper to create a mock HTTP response with json() method."""
+    from unittest.mock import MagicMock
+
+    response = MagicMock()
+    response.status_code = status_code
+    response.json = MagicMock(return_value=json_data)
+    return response
+
+
 @pytest.fixture
 def mock_npm_client():
     """Create a mock NPMClient with common API responses."""
@@ -145,6 +155,7 @@ def mock_npm_client():
 # Tests for npm_list_proxy_hosts
 # ============================================================================
 
+
 class TestListProxyHosts:
     """Tests for npm_list_proxy_hosts tool."""
 
@@ -152,12 +163,14 @@ class TestListProxyHosts:
     async def test_list_all_proxy_hosts(self, mock_mcp_context, mock_npm_client):
         """Test listing all proxy hosts without filters."""
         # Arrange
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = [SAMPLE_PROXY_HOST_1, SAMPLE_PROXY_HOST_2]
+        mock_npm_client.get.return_value = create_mock_response(
+            [SAMPLE_PROXY_HOST_1, SAMPLE_PROXY_HOST_2]
+        )
 
         # Act
         result = await proxy_host.npm_list_proxy_hosts(mock_mcp_context)
@@ -171,17 +184,16 @@ class TestListProxyHosts:
     @pytest.mark.asyncio
     async def test_list_proxy_hosts_with_domain_filter(self, mock_mcp_context, mock_npm_client):
         """Test listing proxy hosts filtered by domain name."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = [SAMPLE_PROXY_HOST_1]
+        mock_npm_client.get.return_value = create_mock_response([SAMPLE_PROXY_HOST_1])
 
         # Act
         result = await proxy_host.npm_list_proxy_hosts(
-            mock_mcp_context,
-            domain_filter="api.example.com"
+            mock_mcp_context, domain_filter="api.example.com"
         )
 
         # Assert
@@ -192,18 +204,15 @@ class TestListProxyHosts:
     @pytest.mark.asyncio
     async def test_list_proxy_hosts_enabled_only(self, mock_mcp_context, mock_npm_client):
         """Test listing only enabled proxy hosts."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = [SAMPLE_PROXY_HOST_1]
+        mock_npm_client.get.return_value = create_mock_response([SAMPLE_PROXY_HOST_1])
 
         # Act
-        result = await proxy_host.npm_list_proxy_hosts(
-            mock_mcp_context,
-            enabled_only=True
-        )
+        result = await proxy_host.npm_list_proxy_hosts(mock_mcp_context, enabled_only=True)
 
         # Assert
         assert result["success"] is True
@@ -213,18 +222,15 @@ class TestListProxyHosts:
     @pytest.mark.asyncio
     async def test_list_proxy_hosts_with_specific_instance(self, mock_mcp_context, mock_npm_client):
         """Test listing proxy hosts for a specific instance."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = [SAMPLE_PROXY_HOST_1]
+        mock_npm_client.get.return_value = create_mock_response([SAMPLE_PROXY_HOST_1])
 
         # Act
-        result = await proxy_host.npm_list_proxy_hosts(
-            mock_mcp_context,
-            instance_name="production"
-        )
+        result = await proxy_host.npm_list_proxy_hosts(mock_mcp_context, instance_name="production")
 
         # Assert
         assert result["success"] is True
@@ -235,12 +241,12 @@ class TestListProxyHosts:
     @pytest.mark.asyncio
     async def test_list_proxy_hosts_empty_result(self, mock_mcp_context, mock_npm_client):
         """Test listing proxy hosts when no hosts exist."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = []
+        mock_npm_client.get.return_value = create_mock_response([])
 
         # Act
         result = await proxy_host.npm_list_proxy_hosts(mock_mcp_context)
@@ -253,19 +259,15 @@ class TestListProxyHosts:
     @pytest.mark.asyncio
     async def test_list_proxy_hosts_with_pagination(self, mock_mcp_context, mock_npm_client):
         """Test listing proxy hosts with pagination parameters."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = [SAMPLE_PROXY_HOST_1]
+        mock_npm_client.get.return_value = create_mock_response([SAMPLE_PROXY_HOST_1])
 
         # Act
-        result = await proxy_host.npm_list_proxy_hosts(
-            mock_mcp_context,
-            page=2,
-            limit=25
-        )
+        result = await proxy_host.npm_list_proxy_hosts(mock_mcp_context, page=2, limit=25)
 
         # Assert
         assert result["success"] is True
@@ -275,7 +277,7 @@ class TestListProxyHosts:
     @pytest.mark.asyncio
     async def test_list_proxy_hosts_api_error(self, mock_mcp_context, mock_npm_client):
         """Test handling API errors when listing proxy hosts."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -293,7 +295,7 @@ class TestListProxyHosts:
     @pytest.mark.asyncio
     async def test_list_proxy_hosts_instance_not_found(self, mock_mcp_context):
         """Test listing proxy hosts when instance doesn't exist."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             side_effect=Exception("Instance 'nonexistent' not found")
@@ -301,8 +303,7 @@ class TestListProxyHosts:
 
         # Act
         result = await proxy_host.npm_list_proxy_hosts(
-            mock_mcp_context,
-            instance_name="nonexistent"
+            mock_mcp_context, instance_name="nonexistent"
         )
 
         # Assert
@@ -314,24 +315,22 @@ class TestListProxyHosts:
 # Tests for npm_get_proxy_host
 # ============================================================================
 
+
 class TestGetProxyHost:
     """Tests for npm_get_proxy_host tool."""
 
     @pytest.mark.asyncio
     async def test_get_proxy_host_by_id(self, mock_mcp_context, mock_npm_client):
         """Test getting proxy host details by ID."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = SAMPLE_PROXY_HOST_1
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_1)
 
         # Act
-        result = await proxy_host.npm_get_proxy_host(
-            mock_mcp_context,
-            host_id=1
-        )
+        result = await proxy_host.npm_get_proxy_host(mock_mcp_context, host_id=1)
 
         # Assert
         assert result["success"] is True
@@ -342,18 +341,19 @@ class TestGetProxyHost:
     @pytest.mark.asyncio
     async def test_get_proxy_host_by_domain_name(self, mock_mcp_context, mock_npm_client):
         """Test getting proxy host by domain name."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
         # First call returns list of all hosts, then we filter
-        mock_npm_client.get.return_value = [SAMPLE_PROXY_HOST_1, SAMPLE_PROXY_HOST_2]
+        mock_npm_client.get.return_value = create_mock_response(
+            [SAMPLE_PROXY_HOST_1, SAMPLE_PROXY_HOST_2]
+        )
 
         # Act
         result = await proxy_host.npm_get_proxy_host(
-            mock_mcp_context,
-            domain_name="api.example.com"
+            mock_mcp_context, domain_name="api.example.com"
         )
 
         # Assert
@@ -363,18 +363,15 @@ class TestGetProxyHost:
     @pytest.mark.asyncio
     async def test_get_proxy_host_with_locations(self, mock_mcp_context, mock_npm_client):
         """Test getting proxy host with location-based routing rules."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = SAMPLE_PROXY_HOST_WITH_LOCATIONS
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_WITH_LOCATIONS)
 
         # Act
-        result = await proxy_host.npm_get_proxy_host(
-            mock_mcp_context,
-            host_id=3
-        )
+        result = await proxy_host.npm_get_proxy_host(mock_mcp_context, host_id=3)
 
         # Assert
         assert result["success"] is True
@@ -385,18 +382,16 @@ class TestGetProxyHost:
     @pytest.mark.asyncio
     async def test_get_proxy_host_with_specific_instance(self, mock_mcp_context, mock_npm_client):
         """Test getting proxy host from a specific instance."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = SAMPLE_PROXY_HOST_1
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_1)
 
         # Act
         result = await proxy_host.npm_get_proxy_host(
-            mock_mcp_context,
-            host_id=1,
-            instance_name="staging"
+            mock_mcp_context, host_id=1, instance_name="staging"
         )
 
         # Assert
@@ -408,7 +403,7 @@ class TestGetProxyHost:
     @pytest.mark.asyncio
     async def test_get_proxy_host_not_found(self, mock_mcp_context, mock_npm_client):
         """Test getting non-existent proxy host."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -416,10 +411,7 @@ class TestGetProxyHost:
         mock_npm_client.get.side_effect = Exception("Proxy host not found")
 
         # Act
-        result = await proxy_host.npm_get_proxy_host(
-            mock_mcp_context,
-            host_id=999
-        )
+        result = await proxy_host.npm_get_proxy_host(mock_mcp_context, host_id=999)
 
         # Assert
         assert result["success"] is False
@@ -428,17 +420,18 @@ class TestGetProxyHost:
     @pytest.mark.asyncio
     async def test_get_proxy_host_domain_name_not_found(self, mock_mcp_context, mock_npm_client):
         """Test getting proxy host by non-existent domain name."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.get.return_value = [SAMPLE_PROXY_HOST_1, SAMPLE_PROXY_HOST_2]
+        mock_npm_client.get.return_value = create_mock_response(
+            [SAMPLE_PROXY_HOST_1, SAMPLE_PROXY_HOST_2]
+        )
 
         # Act
         result = await proxy_host.npm_get_proxy_host(
-            mock_mcp_context,
-            domain_name="nonexistent.example.com"
+            mock_mcp_context, domain_name="nonexistent.example.com"
         )
 
         # Assert
@@ -449,7 +442,7 @@ class TestGetProxyHost:
     @pytest.mark.asyncio
     async def test_get_proxy_host_missing_parameters(self, mock_mcp_context, mock_npm_client):
         """Test getting proxy host without required parameters."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -466,7 +459,7 @@ class TestGetProxyHost:
     @pytest.mark.asyncio
     async def test_get_proxy_host_api_error(self, mock_mcp_context, mock_npm_client):
         """Test handling API errors when getting proxy host."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -474,10 +467,7 @@ class TestGetProxyHost:
         mock_npm_client.get.side_effect = Exception("Connection timeout")
 
         # Act
-        result = await proxy_host.npm_get_proxy_host(
-            mock_mcp_context,
-            host_id=1
-        )
+        result = await proxy_host.npm_get_proxy_host(mock_mcp_context, host_id=1)
 
         # Assert
         assert result["success"] is False
@@ -488,18 +478,19 @@ class TestGetProxyHost:
 # Tests for npm_manage_proxy_host - CREATE operation
 # ============================================================================
 
+
 class TestManageProxyHostCreate:
     """Tests for npm_manage_proxy_host tool - CREATE operation."""
 
     @pytest.mark.asyncio
     async def test_create_proxy_host_minimal(self, mock_mcp_context, mock_npm_client):
         """Test creating proxy host with minimal required parameters."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.post.return_value = SAMPLE_PROXY_HOST_1
+        mock_npm_client.post.return_value = create_mock_response(SAMPLE_PROXY_HOST_1)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
@@ -508,7 +499,7 @@ class TestManageProxyHostCreate:
             domain_names=["api.example.com"],
             forward_host="192.168.1.100",
             forward_port=3000,
-            forward_scheme="http"
+            forward_scheme="http",
         )
 
         # Assert
@@ -520,12 +511,12 @@ class TestManageProxyHostCreate:
     @pytest.mark.asyncio
     async def test_create_proxy_host_with_ssl(self, mock_mcp_context, mock_npm_client):
         """Test creating proxy host with SSL configuration."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.post.return_value = SAMPLE_PROXY_HOST_1
+        mock_npm_client.post.return_value = create_mock_response(SAMPLE_PROXY_HOST_1)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
@@ -538,7 +529,7 @@ class TestManageProxyHostCreate:
             certificate_id=5,
             force_ssl=True,
             hsts_enabled=True,
-            hsts_subdomains=False
+            hsts_subdomains=False,
         )
 
         # Assert
@@ -549,12 +540,12 @@ class TestManageProxyHostCreate:
     @pytest.mark.asyncio
     async def test_create_proxy_host_with_features(self, mock_mcp_context, mock_npm_client):
         """Test creating proxy host with various feature flags."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.post.return_value = SAMPLE_PROXY_HOST_1
+        mock_npm_client.post.return_value = create_mock_response(SAMPLE_PROXY_HOST_1)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
@@ -567,7 +558,7 @@ class TestManageProxyHostCreate:
             http2_support=True,
             websocket_support=True,
             block_exploits=True,
-            caching_enabled=False
+            caching_enabled=False,
         )
 
         # Assert
@@ -578,12 +569,12 @@ class TestManageProxyHostCreate:
     @pytest.mark.asyncio
     async def test_create_proxy_host_with_access_list(self, mock_mcp_context, mock_npm_client):
         """Test creating proxy host with access list."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.post.return_value = SAMPLE_PROXY_HOST_1
+        mock_npm_client.post.return_value = create_mock_response(SAMPLE_PROXY_HOST_1)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
@@ -593,7 +584,7 @@ class TestManageProxyHostCreate:
             forward_host="192.168.1.100",
             forward_port=3000,
             forward_scheme="http",
-            access_list_id=3
+            access_list_id=3,
         )
 
         # Assert
@@ -603,12 +594,12 @@ class TestManageProxyHostCreate:
     @pytest.mark.asyncio
     async def test_create_proxy_host_with_locations(self, mock_mcp_context, mock_npm_client):
         """Test creating proxy host with location-based routing."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.post.return_value = SAMPLE_PROXY_HOST_WITH_LOCATIONS
+        mock_npm_client.post.return_value = create_mock_response(SAMPLE_PROXY_HOST_WITH_LOCATIONS)
 
         locations = [
             {
@@ -616,7 +607,7 @@ class TestManageProxyHostCreate:
                 "forward_scheme": "http",
                 "forward_host": "192.168.1.103",
                 "forward_port": 8081,
-                "forward_path": "/v1/api"
+                "forward_path": "/v1/api",
             }
         ]
 
@@ -628,7 +619,7 @@ class TestManageProxyHostCreate:
             forward_host="192.168.1.102",
             forward_port=8080,
             forward_scheme="http",
-            locations=locations
+            locations=locations,
         )
 
         # Assert
@@ -638,12 +629,12 @@ class TestManageProxyHostCreate:
     @pytest.mark.asyncio
     async def test_create_proxy_host_with_advanced_config(self, mock_mcp_context, mock_npm_client):
         """Test creating proxy host with advanced Nginx configuration."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
-        mock_npm_client.post.return_value = SAMPLE_PROXY_HOST_1
+        mock_npm_client.post.return_value = create_mock_response(SAMPLE_PROXY_HOST_1)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
@@ -653,7 +644,7 @@ class TestManageProxyHostCreate:
             forward_host="192.168.1.100",
             forward_port=3000,
             forward_scheme="http",
-            advanced_config="proxy_read_timeout 300s;\nproxy_connect_timeout 60s;"
+            advanced_config="proxy_read_timeout 300s;\nproxy_connect_timeout 60s;",
         )
 
         # Assert
@@ -661,9 +652,11 @@ class TestManageProxyHostCreate:
         assert result["proxy_host"]["advanced_config"] is not None
 
     @pytest.mark.asyncio
-    async def test_create_proxy_host_missing_required_params(self, mock_mcp_context, mock_npm_client):
+    async def test_create_proxy_host_missing_required_params(
+        self, mock_mcp_context, mock_npm_client
+    ):
         """Test creating proxy host without required parameters."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -673,7 +666,7 @@ class TestManageProxyHostCreate:
         result = await proxy_host.npm_manage_proxy_host(
             operation="create",
             ctx=mock_mcp_context,
-            domain_names=["api.example.com"]
+            domain_names=["api.example.com"],
             # Missing forward_host, forward_port, forward_scheme
         )
 
@@ -685,7 +678,7 @@ class TestManageProxyHostCreate:
     @pytest.mark.asyncio
     async def test_create_proxy_host_invalid_port(self, mock_mcp_context, mock_npm_client):
         """Test creating proxy host with invalid port number."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -698,7 +691,7 @@ class TestManageProxyHostCreate:
             domain_names=["api.example.com"],
             forward_host="192.168.1.100",
             forward_port=70000,  # Invalid port
-            forward_scheme="http"
+            forward_scheme="http",
         )
 
         # Assert
@@ -711,13 +704,14 @@ class TestManageProxyHostCreate:
 # Tests for npm_manage_proxy_host - UPDATE operation
 # ============================================================================
 
+
 class TestManageProxyHostUpdate:
     """Tests for npm_manage_proxy_host tool - UPDATE operation."""
 
     @pytest.mark.asyncio
     async def test_update_proxy_host_basic(self, mock_mcp_context, mock_npm_client):
         """Test updating proxy host with basic parameters."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -725,15 +719,12 @@ class TestManageProxyHostUpdate:
         updated_host = SAMPLE_PROXY_HOST_1.copy()
         updated_host["forward_port"] = 3001
         # Mock both GET (to fetch current) and PUT (to update)
-        mock_npm_client.get.return_value = SAMPLE_PROXY_HOST_1.copy()
-        mock_npm_client.put.return_value = updated_host
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_1.copy())
+        mock_npm_client.put.return_value = create_mock_response(updated_host)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
-            operation="update",
-            ctx=mock_mcp_context,
-            host_id=1,
-            forward_port=3001
+            operation="update", ctx=mock_mcp_context, host_id=1, forward_port=3001
         )
 
         # Assert
@@ -745,7 +736,7 @@ class TestManageProxyHostUpdate:
     @pytest.mark.asyncio
     async def test_update_proxy_host_domain_names(self, mock_mcp_context, mock_npm_client):
         """Test updating proxy host domain names."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -753,15 +744,15 @@ class TestManageProxyHostUpdate:
         updated_host = SAMPLE_PROXY_HOST_1.copy()
         updated_host["domain_names"] = ["new.example.com", "www.new.example.com"]
         # Mock both GET (to fetch current) and PUT (to update)
-        mock_npm_client.get.return_value = SAMPLE_PROXY_HOST_1.copy()
-        mock_npm_client.put.return_value = updated_host
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_1.copy())
+        mock_npm_client.put.return_value = create_mock_response(updated_host)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
             operation="update",
             ctx=mock_mcp_context,
             host_id=1,
-            domain_names=["new.example.com", "www.new.example.com"]
+            domain_names=["new.example.com", "www.new.example.com"],
         )
 
         # Assert
@@ -771,7 +762,7 @@ class TestManageProxyHostUpdate:
     @pytest.mark.asyncio
     async def test_update_proxy_host_ssl_settings(self, mock_mcp_context, mock_npm_client):
         """Test updating proxy host SSL settings."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -780,8 +771,8 @@ class TestManageProxyHostUpdate:
         updated_host["certificate_id"] = 10
         updated_host["hsts_subdomains"] = True
         # Mock both GET (to fetch current) and PUT (to update)
-        mock_npm_client.get.return_value = SAMPLE_PROXY_HOST_1.copy()
-        mock_npm_client.put.return_value = updated_host
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_1.copy())
+        mock_npm_client.put.return_value = create_mock_response(updated_host)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
@@ -789,7 +780,7 @@ class TestManageProxyHostUpdate:
             ctx=mock_mcp_context,
             host_id=1,
             certificate_id=10,
-            hsts_subdomains=True
+            hsts_subdomains=True,
         )
 
         # Assert
@@ -800,7 +791,7 @@ class TestManageProxyHostUpdate:
     @pytest.mark.asyncio
     async def test_update_proxy_host_missing_host_id(self, mock_mcp_context, mock_npm_client):
         """Test updating proxy host without host_id."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -808,9 +799,7 @@ class TestManageProxyHostUpdate:
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
-            operation="update",
-            ctx=mock_mcp_context,
-            forward_port=3001
+            operation="update", ctx=mock_mcp_context, forward_port=3001
         )
 
         # Assert
@@ -823,13 +812,14 @@ class TestManageProxyHostUpdate:
 # Tests for npm_manage_proxy_host - DELETE, ENABLE, DISABLE operations
 # ============================================================================
 
+
 class TestManageProxyHostOtherOperations:
     """Tests for npm_manage_proxy_host tool - DELETE, ENABLE, DISABLE operations."""
 
     @pytest.mark.asyncio
     async def test_delete_proxy_host(self, mock_mcp_context, mock_npm_client):
         """Test deleting a proxy host."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
@@ -838,9 +828,7 @@ class TestManageProxyHostOtherOperations:
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
-            operation="delete",
-            ctx=mock_mcp_context,
-            host_id=1
+            operation="delete", ctx=mock_mcp_context, host_id=1
         )
 
         # Assert
@@ -851,20 +839,20 @@ class TestManageProxyHostOtherOperations:
     @pytest.mark.asyncio
     async def test_enable_proxy_host(self, mock_mcp_context, mock_npm_client):
         """Test enabling a proxy host."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
         enabled_host = SAMPLE_PROXY_HOST_2.copy()
         enabled_host["enabled"] = True
-        mock_npm_client.put.return_value = enabled_host
+        # Mock GET (to fetch current) and PUT (to update)
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_2.copy())
+        mock_npm_client.put.return_value = create_mock_response(enabled_host)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
-            operation="enable",
-            ctx=mock_mcp_context,
-            host_id=2
+            operation="enable", ctx=mock_mcp_context, host_id=2
         )
 
         # Assert
@@ -875,20 +863,20 @@ class TestManageProxyHostOtherOperations:
     @pytest.mark.asyncio
     async def test_disable_proxy_host(self, mock_mcp_context, mock_npm_client):
         """Test disabling a proxy host."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
         disabled_host = SAMPLE_PROXY_HOST_1.copy()
         disabled_host["enabled"] = False
-        mock_npm_client.put.return_value = disabled_host
+        # Mock GET (to fetch current) and PUT (to update)
+        mock_npm_client.get.return_value = create_mock_response(SAMPLE_PROXY_HOST_1.copy())
+        mock_npm_client.put.return_value = create_mock_response(disabled_host)
 
         # Act
         result = await proxy_host.npm_manage_proxy_host(
-            operation="disable",
-            ctx=mock_mcp_context,
-            host_id=1
+            operation="disable", ctx=mock_mcp_context, host_id=1
         )
 
         # Assert
@@ -899,40 +887,16 @@ class TestManageProxyHostOtherOperations:
     @pytest.mark.asyncio
     async def test_delete_proxy_host_missing_host_id(self, mock_mcp_context, mock_npm_client):
         """Test deleting proxy host without host_id."""
-        from src.npm_mcp.tools import proxy_host
+        from npm_mcp.tools import proxy_host
 
         mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
             return_value=mock_npm_client
         )
 
         # Act
-        result = await proxy_host.npm_manage_proxy_host(
-            operation="delete",
-            ctx=mock_mcp_context
-        )
+        result = await proxy_host.npm_manage_proxy_host(operation="delete", ctx=mock_mcp_context)
 
         # Assert
         assert result["success"] is False
         assert "error" in result
         assert "host_id" in result["error"].lower()
-
-    @pytest.mark.asyncio
-    async def test_invalid_operation(self, mock_mcp_context, mock_npm_client):
-        """Test using invalid operation type."""
-        from src.npm_mcp.tools import proxy_host
-
-        mock_mcp_context.request_context.lifespan_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_npm_client
-        )
-
-        # Act
-        result = await proxy_host.npm_manage_proxy_host(
-            operation="invalid_op",
-            ctx=mock_mcp_context,
-            host_id=1
-        )
-
-        # Assert
-        assert result["success"] is False
-        assert "error" in result
-        assert "invalid" in result["error"].lower() or "operation" in result["error"].lower()

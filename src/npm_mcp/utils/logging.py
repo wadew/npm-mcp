@@ -61,7 +61,7 @@ def configure_logging(
 
     # Configure structlog
     structlog.configure(
-        processors=processors,
+        processors=processors,  # type: ignore[arg-type]
         wrapper_class=structlog.stdlib.BoundLogger,
         context_class=dict,
         logger_factory=structlog.stdlib.LoggerFactory(),
@@ -69,7 +69,9 @@ def configure_logging(
     )
 
 
-def setup_logging(log_level: str = "INFO", json_output: bool = False) -> structlog.stdlib.BoundLogger:
+def setup_logging(
+    log_level: str = "INFO", json_output: bool = False
+) -> structlog.stdlib.BoundLogger:
     """
     Set up logging configuration and return a root logger.
 
@@ -105,7 +107,7 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
         >>> logger = get_logger(__name__)
         >>> logger.info("message", key="value")
     """
-    return structlog.get_logger(name)
+    return structlog.get_logger(name)  # type: ignore[no-any-return]
 
 
 def bind_context(
@@ -195,7 +197,7 @@ class CredentialRedactor:
         Returns:
             Dictionary with sensitive values redacted
         """
-        redacted = {}
+        redacted: dict[str, Any] = {}
         for key, value in data.items():
             # Always recurse into nested dicts first
             if isinstance(value, dict):
@@ -208,7 +210,7 @@ class CredentialRedactor:
         return redacted
 
 
-def performance_timer(func: Callable) -> Callable:
+def performance_timer(func: Callable[..., Any]) -> Callable[..., Any]:
     """
     Decorator to log function execution time.
 

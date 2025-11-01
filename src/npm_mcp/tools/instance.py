@@ -26,10 +26,11 @@ Note:
 
 from typing import Any, Literal
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import FastMCP
 
 from npm_mcp.config.models import InstanceConfig
 from npm_mcp.server import ServerContext
+from npm_mcp.types import MCPContext
 
 # Constants
 MAX_PORT_NUMBER = 65535
@@ -37,7 +38,7 @@ MAX_PORT_NUMBER = 65535
 # Helper Functions
 
 
-def get_server_context(ctx: Context) -> ServerContext:
+def get_server_context(ctx: MCPContext) -> ServerContext:
     """
     Extract ServerContext from MCP Context.
 
@@ -47,13 +48,10 @@ def get_server_context(ctx: Context) -> ServerContext:
     Returns:
         ServerContext with Phase 1 components
     """
-    return ctx.request_context.lifespan_context
+    return ctx.request_context.lifespan_context  # type: ignore[no-any-return]
 
 
-def instance_to_dict(
-    instance: InstanceConfig,
-    show_credentials: bool = False
-) -> dict[str, Any]:
+def instance_to_dict(instance: InstanceConfig, show_credentials: bool = False) -> dict[str, Any]:
     """
     Convert InstanceConfig to dictionary with optional credential masking.
 
@@ -94,7 +92,7 @@ def instance_to_dict(
 async def npm_manage_instance(
     operation: Literal["create", "update", "delete", "test"],
     instance_name: str,
-    ctx: Context,
+    ctx: MCPContext,
     host: str | None = None,
     port: int | None = None,
     use_https: bool | None = None,
@@ -251,14 +249,6 @@ async def npm_manage_instance(
                 "error": result.get("error", "Connection test failed"),
             }
 
-        return {
-            "success": False,
-            "error": (
-                f"Invalid operation: {operation}. "
-                "Must be create, update, delete, or test."
-            ),
-        }
-
     except Exception as e:
         server_ctx.logger.error(
             "npm_manage_instance_error",
@@ -278,7 +268,7 @@ async def npm_manage_instance(
 
 async def npm_get_instance(
     instance_name: str,
-    ctx: Context,
+    ctx: MCPContext,
     show_credentials: bool = False,
 ) -> dict[str, Any]:
     """
@@ -320,7 +310,7 @@ async def npm_get_instance(
 
 
 async def npm_list_instances(
-    ctx: Context,
+    ctx: MCPContext,
 ) -> dict[str, Any]:
     """
     List all configured NPM instances.
@@ -337,8 +327,7 @@ async def npm_list_instances(
 
     try:
         instances = [
-            instance_to_dict(inst, show_credentials=False)
-            for inst in server_ctx.config.instances
+            instance_to_dict(inst, show_credentials=False) for inst in server_ctx.config.instances
         ]
 
         return {
@@ -362,7 +351,7 @@ async def npm_list_instances(
 
 async def npm_select_instance(
     instance_name: str,
-    ctx: Context,
+    ctx: MCPContext,
 ) -> dict[str, Any]:
     """
     Set the active instance for subsequent operations.
@@ -415,7 +404,7 @@ async def npm_select_instance(
 
 async def npm_update_instance_credentials(
     instance_name: str,
-    ctx: Context,
+    ctx: MCPContext,
     new_username: str | None = None,
     new_password: str | None = None,
     new_api_token: str | None = None,
@@ -502,9 +491,9 @@ async def npm_update_instance_credentials(
 
 async def npm_validate_instance_config(
     host: str,
-    _ctx: Context,
+    ctx: MCPContext,
     port: int | None = None,
-    _use_https: bool = False,
+    use_https: bool = False,
     username: str | None = None,
     password: str | None = None,
     api_token: str | None = None,
@@ -519,9 +508,9 @@ async def npm_validate_instance_config(
 
     Args:
         host: Hostname or IP address
-        _ctx: MCP context (auto-injected, unused in validation)
+        ctx: MCP context (auto-injected, unused in validation)
         port: Port number (optional, default: 81)
-        _use_https: Use HTTPS (optional, default: False, unused in current validation)
+        use_https: Use HTTPS (optional, default: False, unused in current validation)
         username: Username for authentication
         password: Password for authentication
         api_token: API token (alternative to username/password)
@@ -540,55 +529,69 @@ async def npm_validate_instance_config(
     # Check 1: Required fields
     if not host:
         errors.append("Host is required")
-        validation_results.append({
-            "check": "required_fields",
-            "status": "failed",
-            "message": "Host is required",
-        })
+        validation_results.append(
+            {
+                "check": "required_fields",
+                "status": "failed",
+                "message": "Host is required",
+            }
+        )
     else:
-        validation_results.append({
-            "check": "required_fields",
-            "status": "passed",
-            "message": "Required fields present",
-        })
+        validation_results.append(
+            {
+                "check": "required_fields",
+                "status": "passed",
+                "message": "Required fields present",
+            }
+        )
 
     # Check 2: Authentication method
     if not username and not api_token:
         errors.append("Either username or api_token must be provided")
-        validation_results.append({
-            "check": "authentication",
-            "status": "failed",
-            "message": "No authentication method provided",
-        })
+        validation_results.append(
+            {
+                "check": "authentication",
+                "status": "failed",
+                "message": "No authentication method provided",
+            }
+        )
     elif username and not password:
         errors.append("Password is required when username is provided")
-        validation_results.append({
-            "check": "authentication",
-            "status": "failed",
-            "message": "Password required with username",
-        })
+        validation_results.append(
+            {
+                "check": "authentication",
+                "status": "failed",
+                "message": "Password required with username",
+            }
+        )
     else:
-        validation_results.append({
-            "check": "authentication",
-            "status": "passed",
-            "message": "Authentication method valid",
-        })
+        validation_results.append(
+            {
+                "check": "authentication",
+                "status": "passed",
+                "message": "Authentication method valid",
+            }
+        )
 
     # Check 3: Port range
     actual_port = port if port is not None else 81
     if actual_port < 1 or actual_port > MAX_PORT_NUMBER:
         errors.append(f"Port must be between 1 and {MAX_PORT_NUMBER}, got {actual_port}")
-        validation_results.append({
-            "check": "port_range",
-            "status": "failed",
-            "message": f"Invalid port: {actual_port}",
-        })
+        validation_results.append(
+            {
+                "check": "port_range",
+                "status": "failed",
+                "message": f"Invalid port: {actual_port}",
+            }
+        )
     else:
-        validation_results.append({
-            "check": "port_range",
-            "status": "passed",
-            "message": f"Port {actual_port} is valid",
-        })
+        validation_results.append(
+            {
+                "check": "port_range",
+                "status": "passed",
+                "message": f"Port {actual_port} is valid",
+            }
+        )
 
     return {
         "valid": len(errors) == 0,
@@ -603,7 +606,7 @@ async def npm_validate_instance_config(
 
 async def npm_set_default_instance(
     instance_name: str,
-    ctx: Context,
+    ctx: MCPContext,
 ) -> dict[str, Any]:
     """
     Change which instance is the default.

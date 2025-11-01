@@ -297,15 +297,15 @@ class TestLoadConfigHelperFunction:
 
     def test_load_config_from_default_path(self, tmp_path: Path) -> None:
         """Test loading config from default path."""
-        config_data = {
-            "instances": [{"name": "test", "host": "192.168.1.100"}]
-        }
+        config_data = {"instances": [{"name": "test", "host": "192.168.1.100"}]}
 
         # Mock the default path
         default_path = tmp_path / "instances.yaml"
         default_path.write_text(yaml.dump(config_data))
 
-        with patch("npm_mcp.config.loader.ConfigLoader.get_default_path", return_value=default_path):
+        with patch(
+            "npm_mcp.config.loader.ConfigLoader.get_default_path", return_value=default_path
+        ):
             config = load_config()
 
             assert len(config.instances) == 1
@@ -314,9 +314,7 @@ class TestLoadConfigHelperFunction:
     def test_load_config_from_custom_path(self, tmp_path: Path) -> None:
         """Test loading config from custom path."""
         config_file = tmp_path / "custom.yaml"
-        config_data = {
-            "instances": [{"name": "custom", "host": "192.168.1.200"}]
-        }
+        config_data = {"instances": [{"name": "custom", "host": "192.168.1.200"}]}
         config_file.write_text(yaml.dump(config_data))
 
         config = load_config(config_path=config_file)

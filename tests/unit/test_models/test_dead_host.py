@@ -166,9 +166,11 @@ class TestDeadHostSerialization:
 
     def test_model_validate_from_json_string(self):
         """Test creating DeadHost from JSON string."""
-        json_str = json.dumps({
-            "domain_names": ["404.example.com"],
-        })
+        json_str = json.dumps(
+            {
+                "domain_names": ["404.example.com"],
+            }
+        )
 
         dead_host = DeadHost.model_validate_json(json_str)
 

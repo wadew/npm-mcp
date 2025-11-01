@@ -12,10 +12,12 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 
 from typing import Any, Literal
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import FastMCP
+
+from npm_mcp.types import MCPContext
 
 
-def get_server_context(ctx: Context[Any, Any, Any]) -> Any:  # noqa: ANN401
+def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
     """
     Extract ServerContext from MCP Context.
 
@@ -34,7 +36,7 @@ def get_server_context(ctx: Context[Any, Any, Any]) -> Any:  # noqa: ANN401
 
 
 async def npm_list_redirections(
-    ctx: Context[Any, Any, Any],
+    ctx: MCPContext,
     instance_name: str | None = None,
     enabled_only: bool = False,
     http_code: int | None = None,
@@ -99,15 +101,11 @@ async def npm_list_redirections(
 
         # Apply http_code filter if specified
         if http_code is not None:
-            redirections = [
-                r for r in redirections if r.get("forward_http_code") == http_code
-            ]
+            redirections = [r for r in redirections if r.get("forward_http_code") == http_code]
 
         # Apply with_certificate filter if specified
         if with_certificate:
-            redirections = [
-                r for r in redirections if r.get("certificate_id") is not None
-            ]
+            redirections = [r for r in redirections if r.get("certificate_id") is not None]
 
         # Apply enabled_only filter if specified
         if enabled_only:
@@ -132,14 +130,12 @@ async def npm_list_redirections(
         }
 
     except Exception as e:
-        server_ctx.logger.error(
-            "tool_error", tool="npm_list_redirections", error=str(e)
-        )
+        server_ctx.logger.error("tool_error", tool="npm_list_redirections", error=str(e))
         raise
 
 
-async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
-    ctx: Context[Any, Any, Any],
+async def npm_manage_redirection(
+    ctx: MCPContext,
     operation: Literal["create", "update", "delete"],
     instance_name: str | None = None,
     redirect_id: int | None = None,
@@ -229,19 +225,15 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
     # Validate operation
     valid_operations = {"create", "update", "delete"}
     if operation not in valid_operations:
-        error_msg = (
-            f"Invalid operation: {operation}. "
-            f"Must be one of: {', '.join(valid_operations)}"
-        )
+        error_msg = f"Invalid operation: {operation}. Must be one of: {', '.join(valid_operations)}"
         server_ctx.logger.error("tool_validation_error", error=error_msg)
         return {"success": False, "error": error_msg}
 
     # Validate parameters based on operation
-    if operation in {"update", "delete"}:
-        if redirect_id is None:
-            error_msg = f"redirect_id is required for {operation} operation"
-            server_ctx.logger.error("tool_validation_error", error=error_msg)
-            return {"success": False, "error": error_msg}
+    if operation in {"update", "delete"} and redirect_id is None:
+        error_msg = f"redirect_id is required for {operation} operation"
+        server_ctx.logger.error("tool_validation_error", error=error_msg)
+        return {"success": False, "error": error_msg}
 
     if operation == "create":
         # Validate required parameters for create
@@ -255,8 +247,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
 
         if missing_params:
             error_msg = (
-                f"Missing required parameters for create operation: "
-                f"{', '.join(missing_params)}"
+                f"Missing required parameters for create operation: {', '.join(missing_params)}"
             )
             server_ctx.logger.error("tool_validation_error", error=error_msg)
             return {"success": False, "error": error_msg}
@@ -266,8 +257,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
             valid_codes = {301, 302, 307, 308}
             if forward_http_code not in valid_codes:
                 error_msg = (
-                    f"forward_http_code must be one of {valid_codes}, "
-                    f"got {forward_http_code}"
+                    f"forward_http_code must be one of {valid_codes}, got {forward_http_code}"
                 )
                 server_ctx.logger.error("tool_validation_error", error=error_msg)
                 return {"success": False, "error": error_msg}
@@ -318,7 +308,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
 
         if operation == "update":
             # Build request body with only provided fields
-            body: dict[str, Any] = {}
+            body = {}
 
             if domain_names is not None:
                 body["domain_names"] = domain_names
@@ -331,8 +321,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
                 valid_codes = {301, 302, 307, 308}
                 if forward_http_code not in valid_codes:
                     error_msg = (
-                        f"forward_http_code must be one of {valid_codes}, "
-                        f"got {forward_http_code}"
+                        f"forward_http_code must be one of {valid_codes}, got {forward_http_code}"
                     )
                     server_ctx.logger.error("tool_validation_error", error=error_msg)
                     return {"success": False, "error": error_msg}
@@ -357,9 +346,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
                 body["meta"] = meta
 
             # Update redirection
-            redirection = await client.put(
-                f"/api/nginx/redirection-hosts/{redirect_id}", json=body
-            )
+            redirection = await client.put(f"/api/nginx/redirection-hosts/{redirect_id}", json=body)
 
             server_ctx.logger.info(
                 "tool_success",
@@ -404,7 +391,7 @@ async def npm_manage_redirection(  # noqa: PLR0911, PLR0912
 
 
 async def npm_list_dead_hosts(
-    ctx: Context[Any, Any, Any],
+    ctx: MCPContext,
     instance_name: str | None = None,
     enabled_only: bool = False,
 ) -> dict[str, Any]:
@@ -485,7 +472,7 @@ async def npm_list_dead_hosts(
 
 
 async def npm_manage_dead_host(
-    ctx: Context[Any, Any, Any],
+    ctx: MCPContext,
     operation: Literal["create", "update", "delete"],
     instance_name: str | None = None,
     host_id: int | None = None,
@@ -562,19 +549,15 @@ async def npm_manage_dead_host(
     # Validate operation
     valid_operations = {"create", "update", "delete"}
     if operation not in valid_operations:
-        error_msg = (
-            f"Invalid operation: {operation}. "
-            f"Must be one of: {', '.join(valid_operations)}"
-        )
+        error_msg = f"Invalid operation: {operation}. Must be one of: {', '.join(valid_operations)}"
         server_ctx.logger.error("tool_validation_error", error=error_msg)
         return {"success": False, "error": error_msg}
 
     # Validate parameters based on operation
-    if operation in {"update", "delete"}:
-        if host_id is None:
-            error_msg = f"host_id is required for {operation} operation"
-            server_ctx.logger.error("tool_validation_error", error=error_msg)
-            return {"success": False, "error": error_msg}
+    if operation in {"update", "delete"} and host_id is None:
+        error_msg = f"host_id is required for {operation} operation"
+        server_ctx.logger.error("tool_validation_error", error=error_msg)
+        return {"success": False, "error": error_msg}
 
     if operation == "create":
         # Validate required parameters for create
@@ -624,7 +607,7 @@ async def npm_manage_dead_host(
 
         if operation == "update":
             # Build request body with only provided fields
-            body: dict[str, Any] = {}
+            body = {}
 
             if domain_names is not None:
                 body["domain_names"] = domain_names

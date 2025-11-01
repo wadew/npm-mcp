@@ -35,7 +35,7 @@ class TestServerContext:
             config=mock_config,
             auth_manager=mock_auth,
             instance_manager=mock_instance_manager,
-            logger=mock_logger
+            logger=mock_logger,
         )
 
         # Assert
@@ -57,7 +57,7 @@ class TestServerContext:
             config=mock_config,
             auth_manager=mock_auth,
             instance_manager=mock_instance_manager,
-            logger=mock_logger
+            logger=mock_logger,
         )
 
         # Assert - should be the same objects (not copies)
@@ -78,7 +78,7 @@ class TestServerContext:
             config=mock_config,
             auth_manager=mock_auth,
             instance_manager=mock_instance_manager,
-            logger=mock_logger
+            logger=mock_logger,
         )
 
         # Assert
@@ -95,7 +95,7 @@ class TestServerContext:
             config=mock_config,
             auth_manager=mock_auth,
             instance_manager=mock_instance_manager,
-            logger=mock_logger
+            logger=mock_logger,
         )
 
         # Act
@@ -127,7 +127,7 @@ class TestServerLifespan:
             "config": mock_config,
             "auth_manager": mock_auth,
             "instance_manager": mock_im,
-            "logger": mock_logger
+            "logger": mock_logger,
         }
 
     @pytest.mark.asyncio
@@ -197,7 +197,9 @@ class TestServerLifespan:
                         lifespan_fn = create_server_lifespan()
                         async with lifespan_fn(mock_mcp_server) as context:
                             # Assert
-                            mock_im_cls.assert_called_once_with(mocks["config"], mocks["auth_manager"])
+                            mock_im_cls.assert_called_once_with(
+                                mocks["config"], mocks["auth_manager"]
+                            )
                             assert context.instance_manager is mocks["instance_manager"]
 
     @pytest.mark.asyncio
@@ -381,6 +383,7 @@ class TestMCPServerInitialization:
 
             # Assert
             from mcp.server.fastmcp import FastMCP
+
             assert isinstance(server, FastMCP)
 
     def test_create_mcp_server_sets_name(self):
@@ -402,7 +405,7 @@ class TestMCPServerInitialization:
         # Act
         with patch("npm_mcp.server.create_server_lifespan") as mock_lifespan:
             mock_lifespan.return_value = mock_lifespan_fn
-            server = create_mcp_server()
+            create_mcp_server()
 
             # Assert
             mock_lifespan.assert_called_once()

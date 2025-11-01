@@ -159,9 +159,11 @@ class TestSettingsSerialization:
 
     def test_model_validate_from_json_string(self):
         """Test creating Settings from JSON string."""
-        json_str = json.dumps({
-            "default_letsencrypt_email": "admin@example.com",
-        })
+        json_str = json.dumps(
+            {
+                "default_letsencrypt_email": "admin@example.com",
+            }
+        )
 
         settings = Settings.model_validate_json(json_str)
 

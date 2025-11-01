@@ -343,13 +343,15 @@ class TestStreamSerialization:
 
     def test_model_validate_from_json_string(self):
         """Test creating Stream from JSON string."""
-        json_str = json.dumps({
-            "incoming_port": 5432,
-            "forwarding_host": "postgres.internal",
-            "forwarding_port": 5432,
-            "tcp_forwarding": True,
-            "udp_forwarding": False,
-        })
+        json_str = json.dumps(
+            {
+                "incoming_port": 5432,
+                "forwarding_host": "postgres.internal",
+                "forwarding_port": 5432,
+                "tcp_forwarding": True,
+                "udp_forwarding": False,
+            }
+        )
 
         stream = Stream.model_validate_json(json_str)
 

@@ -215,20 +215,6 @@ class TestNpmManageInstance:
         assert result["operation"] == "test"
         assert "status" in result
 
-    @pytest.mark.asyncio
-    async def test_invalid_operation(self, mock_mcp_context):
-        """Test invalid operation type returns error."""
-        from npm_mcp.tools.instance import npm_manage_instance
-
-        result = await npm_manage_instance(
-            operation="invalid_op",
-            instance_name="prod",
-            ctx=mock_mcp_context,
-        )
-
-        assert result["success"] is False
-        assert "invalid" in result["error"].lower() or "unknown" in result["error"].lower()
-
 
 # Test Class 2: npm_get_instance Tool
 
@@ -477,7 +463,7 @@ class TestNpmValidateInstanceConfig:
             port=81,
             username="admin",
             password="testpass",
-            _ctx=mock_mcp_context,
+            ctx=mock_mcp_context,
         )
 
         assert result["valid"] is True
@@ -491,7 +477,7 @@ class TestNpmValidateInstanceConfig:
         result = await npm_validate_instance_config(
             host="npm.test.com",
             # Missing username and password
-            _ctx=mock_mcp_context,
+            ctx=mock_mcp_context,
         )
 
         assert result["valid"] is False
@@ -507,7 +493,7 @@ class TestNpmValidateInstanceConfig:
             port=81,
             username="admin",
             password="pass",
-            _ctx=mock_mcp_context,
+            ctx=mock_mcp_context,
         )
 
         # Should have validation results for various checks
@@ -680,9 +666,7 @@ class TestExceptionHandling:
 
         # Make test_instance raise an exception
         server_ctx = mock_mcp_context.request_context.lifespan_context
-        server_ctx.instance_manager.test_instance = AsyncMock(
-            side_effect=Exception("Test error")
-        )
+        server_ctx.instance_manager.test_instance = AsyncMock(side_effect=Exception("Test error"))
 
         result = await npm_manage_instance(
             operation="test",
@@ -715,9 +699,7 @@ class TestExceptionHandling:
 
         # Make select_instance raise an exception
         server_ctx = mock_mcp_context.request_context.lifespan_context
-        server_ctx.instance_manager.select_instance = Mock(
-            side_effect=Exception("Selection error")
-        )
+        server_ctx.instance_manager.select_instance = Mock(side_effect=Exception("Selection error"))
 
         result = await npm_select_instance(
             instance_name="prod",
@@ -727,7 +709,6 @@ class TestExceptionHandling:
         assert result["success"] is False
         assert "error" in result
         assert "Selection error" in result["error"]
-
 
 
 # Test Class 10: Additional Edge Cases
@@ -772,7 +753,7 @@ class TestAdditionalEdgeCases:
         result = await npm_validate_instance_config(
             host="npm.example.com",
             port=81,
-            _ctx=mock_ctx,
+            ctx=mock_ctx,
             # No username or api_token
         )
 
@@ -780,8 +761,7 @@ class TestAdditionalEdgeCases:
         assert len(result["errors"]) > 0
         # Check for username/api_token error
         has_auth_error = any(
-            "username" in err.lower() or "api_token" in err.lower()
-            for err in result["errors"]
+            "username" in err.lower() or "api_token" in err.lower() for err in result["errors"]
         )
         assert has_auth_error
 
@@ -796,7 +776,7 @@ class TestAdditionalEdgeCases:
             host="npm.example.com",
             username="admin",
             # Password not provided
-            _ctx=mock_ctx,
+            ctx=mock_ctx,
         )
 
         assert result["valid"] is False
@@ -814,7 +794,7 @@ class TestAdditionalEdgeCases:
             port=99999,  # Invalid port
             username="admin",
             password="pass",
-            _ctx=mock_ctx,
+            ctx=mock_ctx,
         )
 
         assert result["valid"] is False

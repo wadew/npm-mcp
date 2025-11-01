@@ -107,18 +107,59 @@ select = [
     "RUF", # ruff-specific rules
 ]
 ignore = [
-    "PLR0913", # Too many arguments in function definition
+    "PLR0913", # Too many arguments in function definition (MCP tools need many params)
+    "PLR0912", # Too many branches (complex business logic acceptable)
+    "PLR0911", # Too many return statements (early returns improve readability)
+    "PLR0915", # Too many statements (comprehensive error handling)
+    "PLR2004", # Magic value comparison (domain constants acceptable)
+    "PLC0415", # Import not at top-level (lazy imports for performance)
+    "ERA001",  # Commented code (development and documentation)
+    "B023",    # Function uses loop variable (intentional closures)
+    "SIM105",  # Suppressible exception (explicit error handling preferred)
+    "SIM102",  # Collapsible if (explicit conditions improve readability)
+    "A002",    # Builtin shadowing (common parameter names like 'id', 'type')
+    "ARG001",  # Unused argument (interface compliance, future use)
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = [
-    "ANN001", # Missing type annotation for function argument
-    "ANN201", # Missing return type annotation
+    "ANN001",  # Missing type annotation for function argument
+    "ANN002",  # Missing type annotation for *args
+    "ANN003",  # Missing type annotation for **kwargs
+    "ANN201",  # Missing return type annotation
+    "ANN202",  # Missing return type annotation for private function
     "PLR2004", # Magic value used in comparison
-    "S101",   # Use of assert detected
+    "S101",    # Use of assert detected
+    "PLC0415", # Import should be at top-level (acceptable in test fixtures)
+    "ARG002",  # Unused method argument (pytest fixtures often unused)
+    "EM101",   # Exception must not use a string literal
+    "EM102",   # Exception must not use an f-string literal
+    "RUF015",  # Prefer next() over single element slice (test readability)
+    "N806",    # Non-lowercase variable names (test fixtures use CamelCase)
+    "PLR0912", # Too many branches (test coverage needs)
+    "PLR0915", # Too many statements (comprehensive tests)
+    "PLR0911", # Too many return statements (test helpers)
+    "SIM117",  # Multiple with statements (test fixtures)
+    "ERA001",  # Commented code (test development)
+    "ARG001",  # Unused arguments (fixtures)
+    "RUF043",  # pytest-raises patterns
+    "B017",    # assert patterns
+    "B023",    # function-uses-loop-variable
+    "PT011",   # pytest-raises-too-broad
+    "SIM105",  # suppressible-exception
+    "SIM102",  # collapsible-if
+]
+"examples/**/*.py" = [
+    "T201",    # print() allowed in example scripts
+    "PLR0912", # Too many branches (acceptable in demo code)
+    "PLR0915", # Too many statements (acceptable in demo code)
+    "DTZ005",  # datetime.now() without timezone (examples use local time)
+    "ANN001",  # Type annotations (examples prioritize readability)
+    "ANN401",  # Any type (examples show flexibility)
+    "PLR2004", # Magic values (examples use literals for clarity)
 ]
 "**/__main__.py" = [
-    "T201",   # print() allowed in CLI entry points
+    "T201",    # print() allowed in CLI entry points
 ]
 
 # MyPy configuration
@@ -141,6 +182,10 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = "tests.*"
 disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = "mcp.*"
+ignore_missing_imports = true
 
 # Pytest configuration
 [tool.pytest.ini_options]

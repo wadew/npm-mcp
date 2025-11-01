@@ -37,7 +37,6 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List
 
 # Add src to path for development
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -109,7 +108,7 @@ async def main() -> None:
         print("ERROR: No instances configured!")
         print()
         print("Please set environment variables:")
-        for name in instances.keys():
+        for name in instances:
             env_prefix = f"NPM_{name.upper()}"
             print(f"  {env_prefix}_URL")
             print(f"  {env_prefix}_EMAIL")
@@ -139,7 +138,9 @@ async def main() -> None:
                 await client.list_proxy_hosts()
                 response_time = (datetime.now() - start_time).total_seconds()
 
-                print(f"{name:<15} {instances[name]['url']:<35} {'✓ Online':<15} {response_time:.3f}s")
+                print(
+                    f"{name:<15} {instances[name]['url']:<35} {'✓ Online':<15} {response_time:.3f}s"
+                )
                 instance_stats[name] = {
                     "status": "online",
                     "response_time": response_time,
@@ -182,11 +183,13 @@ async def main() -> None:
                     resource_counts[name] = None
 
         # Display comparison table
-        print(f"{'Instance':<15} {'Proxy Hosts':<15} {'Certificates':<15} {'Access Lists':<15} {'Total':<10}")
+        print(
+            f"{'Instance':<15} {'Proxy Hosts':<15} {'Certificates':<15} {'Access Lists':<15} {'Total':<10}"  # noqa: E501
+        )
         print("-" * 70)
 
         for name in added_instances:
-            if name in resource_counts and resource_counts[name]:
+            if resource_counts.get(name):
                 counts = resource_counts[name]
                 print(
                     f"{name:<15} {counts['proxy_hosts']:<15} {counts['certificates']:<15} "
@@ -204,7 +207,7 @@ async def main() -> None:
         print("-" * 90)
 
         # Compare proxy hosts across instances
-        all_proxy_hosts: Dict[str, List[ProxyHost]] = {}
+        all_proxy_hosts: dict[str, list[ProxyHost]] = {}
 
         for name in added_instances:
             if instance_stats[name]["status"] == "online":
@@ -225,7 +228,7 @@ async def main() -> None:
                     domains.update(host.domain_names)
 
                 # Find domains unique to this instance
-                other_instances = [n for n in all_proxy_hosts.keys() if n != name]
+                other_instances = [n for n in all_proxy_hosts if n != name]
                 other_domains = set()
                 for other_name in other_instances:
                     for host in all_proxy_hosts[other_name]:
@@ -312,15 +315,15 @@ async def main() -> None:
             print("Failover steps:")
             print(f"  1. Detect primary ({primary}) failure")
             print(f"  2. Validate secondary ({secondary}) is online")
-            print(f"  3. Switch active instance to secondary")
-            print(f"  4. Update DNS/load balancer")
-            print(f"  5. Monitor secondary performance")
-            print(f"  6. Restore primary when ready")
+            print("  3. Switch active instance to secondary")
+            print("  4. Update DNS/load balancer")
+            print("  5. Monitor secondary performance")
+            print("  6. Restore primary when ready")
             print()
 
             print(f"Active instance: {primary}")
             print(f"Backup instance: {secondary}")
-            print(f"Failover ready: ✓")
+            print("Failover ready: ✓")
             print()
 
         else:
@@ -335,15 +338,9 @@ async def main() -> None:
         print("-" * 90)
 
         # Calculate totals
-        total_hosts = sum(
-            counts["proxy_hosts"] for counts in resource_counts.values() if counts
-        )
-        total_certs = sum(
-            counts["certificates"] for counts in resource_counts.values() if counts
-        )
-        total_lists = sum(
-            counts["access_lists"] for counts in resource_counts.values() if counts
-        )
+        total_hosts = sum(counts["proxy_hosts"] for counts in resource_counts.values() if counts)
+        total_certs = sum(counts["certificates"] for counts in resource_counts.values() if counts)
+        total_lists = sum(counts["access_lists"] for counts in resource_counts.values() if counts)
 
         print("Aggregate Statistics:")
         print(f"  Total instances: {len(added_instances)}")

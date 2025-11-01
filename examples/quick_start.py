@@ -121,7 +121,7 @@ async def main() -> None:
             )
             proxy_host_id = proxy_host.id
             print(f"✓ Created proxy host '{example_domain}' (ID: {proxy_host_id})")
-            print(f"  Forwarding to: http://192.168.1.100:8080")
+            print("  Forwarding to: http://192.168.1.100:8080")
         print()
 
         print("Step 4: SSL Certificate Status")
@@ -158,6 +158,7 @@ async def main() -> None:
     except Exception as e:
         print(f"ERROR: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)
     finally:

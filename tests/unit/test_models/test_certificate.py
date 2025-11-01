@@ -265,11 +265,13 @@ class TestCertificateSerialization:
 
     def test_model_validate_from_json_string(self):
         """Test creating Certificate from JSON string."""
-        json_str = json.dumps({
-            "provider": "custom",
-            "nice_name": "Custom Certificate",
-            "domain_names": ["secure.example.com"],
-        })
+        json_str = json.dumps(
+            {
+                "provider": "custom",
+                "nice_name": "Custom Certificate",
+                "domain_names": ["secure.example.com"],
+            }
+        )
 
         cert = Certificate.model_validate_json(json_str)
 

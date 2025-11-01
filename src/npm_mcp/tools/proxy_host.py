@@ -11,13 +11,13 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 
 from typing import Any, Literal
 
-from mcp.server.fastmcp import Context
+from npm_mcp.types import MCPContext
 
 # Constants
 MAX_PORT_NUMBER = 65535
 
 
-def get_server_context(ctx: Context) -> Any:
+def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
     """
     Extract ServerContext from MCP Context.
 
@@ -31,7 +31,7 @@ def get_server_context(ctx: Context) -> Any:
 
 
 async def npm_list_proxy_hosts(
-    ctx: Context,
+    ctx: MCPContext,
     instance_name: str | None = None,
     domain_filter: str | None = None,
     enabled_only: bool | None = False,
@@ -83,7 +83,8 @@ async def npm_list_proxy_hosts(
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         # Fetch all proxy hosts from NPM API
-        response = await client.get("/api/nginx/proxy-hosts")
+        raw_response = await client.get("/api/nginx/proxy-hosts")
+        response = raw_response.json()
 
         # Apply filters
         proxy_hosts = response if isinstance(response, list) else []
@@ -127,14 +128,12 @@ async def npm_list_proxy_hosts(
         }
 
     except Exception as e:
-        server_ctx.logger.error(
-            "tool_error", tool="npm_list_proxy_hosts", error=str(e)
-        )
+        server_ctx.logger.error("tool_error", tool="npm_list_proxy_hosts", error=str(e))
         return {"success": False, "error": str(e)}
 
 
 async def npm_get_proxy_host(
-    ctx: Context,
+    ctx: MCPContext,
     host_id: int | None = None,
     domain_name: str | None = None,
     instance_name: str | None = None,
@@ -185,11 +184,12 @@ async def npm_get_proxy_host(
         # Fetch proxy host details
         if host_id:
             # Get by ID
-            response = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
-            proxy_host = response
+            raw_response = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            proxy_host = raw_response.json()
         else:
             # Get by domain name - fetch all hosts and filter
-            all_hosts = await client.get("/api/nginx/proxy-hosts")
+            raw_all_hosts = await client.get("/api/nginx/proxy-hosts")
+            all_hosts = raw_all_hosts.json()
             domain_lower = domain_name.lower() if domain_name else ""
             matching_hosts = [
                 host
@@ -215,15 +215,13 @@ async def npm_get_proxy_host(
         return {"success": True, "proxy_host": proxy_host}
 
     except Exception as e:
-        server_ctx.logger.error(
-            "tool_error", tool="npm_get_proxy_host", error=str(e)
-        )
+        server_ctx.logger.error("tool_error", tool="npm_get_proxy_host", error=str(e))
         return {"success": False, "error": str(e)}
 
 
 async def npm_manage_proxy_host(
     operation: Literal["create", "update", "delete", "enable", "disable"],
-    ctx: Context,
+    ctx: MCPContext,
     host_id: int | None = None,
     instance_name: str | None = None,
     # Domain and forwarding configuration
@@ -402,7 +400,8 @@ async def npm_manage_proxy_host(
                 payload["locations"] = locations
 
             # Create proxy host
-            response = await client.post("/api/nginx/proxy-hosts", json=payload)
+            raw_response = await client.post("/api/nginx/proxy-hosts", json=payload)
+            response = raw_response.json()
 
             server_ctx.logger.info(
                 "tool_success",
@@ -429,10 +428,32 @@ async def npm_manage_proxy_host(
                 }
 
             # Fetch current proxy host data
-            current_host = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            raw_current = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            current_host = raw_current.json()
 
-            # Build update payload with only changed fields
-            payload = current_host.copy()
+            # Build update payload with only writable fields (exclude read-only fields)
+            # Read-only fields: id, created_on, modified_on, owner_user_id, meta
+            payload = {
+                "domain_names": current_host.get("domain_names"),
+                "forward_scheme": current_host.get("forward_scheme"),
+                "forward_host": current_host.get("forward_host"),
+                "forward_port": current_host.get("forward_port"),
+                "certificate_id": current_host.get("certificate_id"),
+                "ssl_forced": current_host.get("ssl_forced"),
+                "hsts_enabled": current_host.get("hsts_enabled"),
+                "hsts_subdomains": current_host.get("hsts_subdomains"),
+                "http2_support": current_host.get("http2_support"),
+                "allow_websocket_upgrade": current_host.get("allow_websocket_upgrade"),
+                "block_exploits": current_host.get("block_exploits"),
+                "caching_enabled": current_host.get("caching_enabled"),
+                "access_list_id": current_host.get("access_list_id"),
+                "advanced_config": current_host.get("advanced_config"),
+                "enabled": current_host.get("enabled"),
+            }
+
+            # Only include locations if it's not None
+            if current_host.get("locations") is not None:
+                payload["locations"] = current_host.get("locations")
 
             # Update fields if provided
             if domain_names is not None:
@@ -477,9 +498,8 @@ async def npm_manage_proxy_host(
                 payload["locations"] = locations
 
             # Update proxy host
-            response = await client.put(
-                f"/api/nginx/proxy-hosts/{host_id}", json=payload
-            )
+            raw_response = await client.put(f"/api/nginx/proxy-hosts/{host_id}", json=payload)
+            response = raw_response.json()
 
             server_ctx.logger.info(
                 "tool_success",
@@ -533,11 +553,11 @@ async def npm_manage_proxy_host(
                 }
 
             # Fetch current proxy host and update enabled status
-            current_host = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            raw_current = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            current_host = raw_current.json()
             current_host["enabled"] = True
-            response = await client.put(
-                f"/api/nginx/proxy-hosts/{host_id}", json=current_host
-            )
+            raw_response = await client.put(f"/api/nginx/proxy-hosts/{host_id}", json=current_host)
+            response = raw_response.json()
 
             server_ctx.logger.info(
                 "tool_success",
@@ -564,11 +584,11 @@ async def npm_manage_proxy_host(
                 }
 
             # Fetch current proxy host and update enabled status
-            current_host = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            raw_current = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            current_host = raw_current.json()
             current_host["enabled"] = False
-            response = await client.put(
-                f"/api/nginx/proxy-hosts/{host_id}", json=current_host
-            )
+            raw_response = await client.put(f"/api/nginx/proxy-hosts/{host_id}", json=current_host)
+            response = raw_response.json()
 
             server_ctx.logger.info(
                 "tool_success",
@@ -583,17 +603,6 @@ async def npm_manage_proxy_host(
                 "proxy_host": response,
             }
 
-        # ====================================================================
-        # INVALID OPERATION
-        # ====================================================================
-        return {
-            "success": False,
-            "error": (
-                f"Invalid operation '{operation}'. "
-                "Must be one of: create, update, delete, enable, disable"
-            ),
-        }
-
     except Exception as e:
         server_ctx.logger.error(
             "tool_error",
@@ -604,7 +613,7 @@ async def npm_manage_proxy_host(
         return {"success": False, "error": str(e)}
 
 
-def register_proxy_host_tools(mcp: Any) -> None:
+def register_proxy_host_tools(mcp: Any) -> None:  # noqa: ANN401
     """
     Register all 3 proxy host management tools with FastMCP server.
 

@@ -10,10 +10,12 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 
 from typing import Any, Literal
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import FastMCP
+
+from npm_mcp.types import MCPContext
 
 
-def get_server_context(ctx: Context) -> Any:
+def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
     """
     Extract ServerContext from MCP Context.
 
@@ -27,7 +29,7 @@ def get_server_context(ctx: Context) -> Any:
 
 
 async def npm_list_access_lists(
-    ctx: Context,
+    ctx: MCPContext,
     instance_name: str | None = None,
 ) -> dict[str, Any]:
     """
@@ -90,14 +92,12 @@ async def npm_list_access_lists(
         }
 
     except Exception as e:
-        server_ctx.logger.error(
-            "tool_error", tool="npm_list_access_lists", error=str(e)
-        )
+        server_ctx.logger.error("tool_error", tool="npm_list_access_lists", error=str(e))
         return {"success": False, "error": str(e)}
 
 
 async def npm_manage_access_list(
-    ctx: Context,
+    ctx: MCPContext,
     operation: Literal["create", "update", "delete"],
     instance_name: str | None = None,
     list_id: int | None = None,

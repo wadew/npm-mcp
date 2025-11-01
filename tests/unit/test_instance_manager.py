@@ -154,9 +154,7 @@ class TestGetClient:
     """Tests for get_client() method - connection pooling and caching."""
 
     @pytest.mark.asyncio
-    async def test_get_client_creates_new_client_for_instance(
-        self, instance_manager
-    ):
+    async def test_get_client_creates_new_client_for_instance(self, instance_manager):
         """Test that get_client() creates a new NPMClient for a new instance."""
         # Mock NPMClient to avoid actual HTTP connections
         with patch("npm_mcp.instance_manager.NPMClient") as mock_npm_client:
@@ -193,9 +191,7 @@ class TestGetClient:
             assert mock_npm_client.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_get_client_uses_active_instance_when_no_name_provided(
-        self, instance_manager
-    ):
+    async def test_get_client_uses_active_instance_when_no_name_provided(self, instance_manager):
         """Test that get_client() uses active instance when instance_name is None."""
         # Set active instance
         instance_manager._active_instance = "staging"
@@ -237,9 +233,7 @@ class TestGetClient:
             await instance_manager.get_client("nonexistent")
 
     @pytest.mark.asyncio
-    async def test_get_client_raises_error_when_no_instances_configured(
-        self, auth_manager
-    ):
+    async def test_get_client_raises_error_when_no_instances_configured(self, auth_manager):
         """Test get_client() when config has no instances (edge case)."""
         # Create config with empty instances (will fail validation)
         # This is more of a sanity check - config validation should prevent this
@@ -313,9 +307,7 @@ class TestAddInstance:
     """Tests for add_instance() - dynamic instance addition."""
 
     @pytest.mark.asyncio
-    async def test_add_instance_adds_new_instance_to_config(
-        self, instance_manager
-    ):
+    async def test_add_instance_adds_new_instance_to_config(self, instance_manager):
         """Test that add_instance() adds a new instance to the config."""
         new_instance = InstanceConfig(
             name="qa",
@@ -444,9 +436,7 @@ class TestRemoveInstance:
             assert "staging" not in instance_manager._clients
 
     @pytest.mark.asyncio
-    async def test_remove_instance_raises_error_for_invalid_instance(
-        self, instance_manager
-    ):
+    async def test_remove_instance_raises_error_for_invalid_instance(self, instance_manager):
         """Test that remove_instance() raises error for non-existent instance."""
         with pytest.raises(ValueError, match="Instance 'nonexistent' not found"):
             await instance_manager.remove_instance("nonexistent")
@@ -526,9 +516,7 @@ class TestTestInstance:
             assert "Connection timeout" in result["error"]
 
     @pytest.mark.asyncio
-    async def test_test_instance_raises_error_for_invalid_instance(
-        self, instance_manager
-    ):
+    async def test_test_instance_raises_error_for_invalid_instance(self, instance_manager):
         """Test that test_instance() raises error for non-existent instance."""
         with pytest.raises(ValueError, match="Instance 'invalid' not found"):
             await instance_manager.test_instance("invalid")
@@ -588,9 +576,7 @@ class TestCleanup:
             assert len(instance_manager._clients) == 0
 
     @pytest.mark.asyncio
-    async def test_cleanup_handles_client_close_errors_gracefully(
-        self, instance_manager
-    ):
+    async def test_cleanup_handles_client_close_errors_gracefully(self, instance_manager):
         """Test that cleanup() handles errors when closing clients."""
         with patch("npm_mcp.instance_manager.NPMClient") as mock_npm_client:
             mock_client = Mock(spec=NPMClient)

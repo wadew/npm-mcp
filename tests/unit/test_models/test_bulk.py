@@ -8,9 +8,6 @@ Tests cover validation, serialization, and business logic for:
 """
 
 import pytest
-from datetime import datetime
-from typing import Any, Dict
-
 from pydantic import ValidationError
 
 # Import will fail initially (RED phase) - that's expected for TDD
@@ -18,9 +15,9 @@ from npm_mcp.models.bulk import (
     BulkOperationFilters,
     BulkOperationItemResult,
     BulkOperationResult,
+    ItemStatus,
     OperationType,
     ResourceType,
-    ItemStatus,
 )
 
 

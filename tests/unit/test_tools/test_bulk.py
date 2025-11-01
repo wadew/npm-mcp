@@ -56,9 +56,7 @@ class TestRenewCertificates:
     """Tests for renew_certificates bulk operation."""
 
     @pytest.mark.asyncio
-    async def test_renew_multiple_certificates_success(
-        self, mock_context: Context
-    ) -> None:
+    async def test_renew_multiple_certificates_success(self, mock_context: Context) -> None:
         """Test successful renewal of multiple certificates."""
         # Setup: Mock NPM API to return 3 expiring certificates
         server_ctx = mock_context.request_context.lifespan_context
@@ -66,7 +64,7 @@ class TestRenewCertificates:
 
         # Mock list certificates response (3 expiring certs)
         tomorrow = datetime.now(UTC) + timedelta(days=1)
-        certificates = [
+        [
             {
                 "id": 1,
                 "nice_name": "Cert 1",
@@ -183,8 +181,7 @@ class TestRenewCertificates:
 
         # Verify error details
         error_items = [
-            item for item in bulk_result["results"]
-            if item["status"] == ItemStatus.ERROR.value
+            item for item in bulk_result["results"] if item["status"] == ItemStatus.ERROR.value
         ]
         assert len(error_items) == 1
         assert error_items[0]["resource_id"] == 2
@@ -373,6 +370,26 @@ class TestRenewCertificates:
         assert bulk_result["duration_seconds"] >= 0.0
         assert isinstance(bulk_result["duration_seconds"], float)
 
+    @pytest.mark.asyncio
+    async def test_renew_unexpected_exception(self, mock_context: Context) -> None:
+        """Test renew_certificates handles unexpected exceptions gracefully."""
+        from npm_mcp.tools.bulk import renew_certificates
+
+        server_ctx = mock_context.request_context.lifespan_context
+
+        # Setup: Mock get_client to raise an unexpected exception
+        server_ctx.instance_manager.get_client.side_effect = RuntimeError("Unexpected API error")
+
+        # Execute: Attempt to renew with cert_ids
+        result = await renew_certificates(
+            ctx=mock_context,
+            cert_ids=[1, 2],
+        )
+
+        # Verify: Error is caught and returned
+        assert result["success"] is False
+        assert "Unexpected API error" in result["error"]
+
 
 class TestToggleHosts:
     """Tests for toggle_hosts bulk operation."""
@@ -535,8 +552,7 @@ class TestToggleHosts:
 
         # Verify error details
         error_items = [
-            item for item in bulk_result["results"]
-            if item["status"] == ItemStatus.ERROR.value
+            item for item in bulk_result["results"] if item["status"] == ItemStatus.ERROR.value
         ]
         assert len(error_items) == 1
         assert error_items[0]["resource_id"] == 2
@@ -659,6 +675,52 @@ class TestToggleHosts:
         bulk_result = result["result"]
         assert bulk_result["instance_name"] == "production"
 
+    @pytest.mark.asyncio
+    async def test_toggle_with_enabled_only_false(self, mock_context: Context) -> None:
+        """Test toggle with enabled_only=False (only toggle disabled hosts)."""
+        server_ctx = mock_context.request_context.lifespan_context
+        mock_client = await server_ctx.instance_manager.get_client()
+
+        # Setup: Return mix of enabled and disabled hosts
+        enabled_host = {"id": 1, "enabled": True, "domain_names": ["enabled.example.com"]}
+        disabled_host = {"id": 2, "enabled": False, "domain_names": ["disabled.example.com"]}
+        mock_client.get.return_value = [enabled_host, disabled_host]
+        mock_client.put.return_value = {"id": 2, "enabled": True}
+
+        # Execute: Enable with enabled_only=False (should only affect disabled hosts)
+        result = await toggle_hosts(
+            ctx=mock_context,
+            action="enable",
+            enabled_only=False,  # Only toggle disabled hosts
+        )
+
+        # Verify: Only disabled host was toggled
+        assert result["success"] is True
+        bulk_result = result["result"]
+        assert bulk_result["total_items"] == 1
+        assert bulk_result["successful"] == 1
+
+    @pytest.mark.asyncio
+    async def test_toggle_unexpected_exception(self, mock_context: Context) -> None:
+        """Test toggle_hosts handles unexpected exceptions gracefully."""
+        from npm_mcp.tools.bulk import toggle_hosts
+
+        server_ctx = mock_context.request_context.lifespan_context
+
+        # Setup: Mock get_client to raise an unexpected exception
+        server_ctx.instance_manager.get_client.side_effect = RuntimeError("Unexpected API error")
+
+        # Execute: Attempt to toggle
+        result = await toggle_hosts(
+            ctx=mock_context,
+            host_ids=[1, 2],
+            action="enable",
+        )
+
+        # Verify: Error is caught and returned
+        assert result["success"] is False
+        assert "Unexpected API error" in result["error"]
+
 
 class TestDeleteResources:
     """Tests for delete_resources bulk operation."""
@@ -780,8 +842,7 @@ class TestDeleteResources:
 
         # Verify error details
         error_items = [
-            item for item in bulk_result["results"]
-            if item["status"] == ItemStatus.ERROR.value
+            item for item in bulk_result["results"] if item["status"] == ItemStatus.ERROR.value
         ]
         assert len(error_items) == 1
         assert error_items[0]["resource_id"] == 2
@@ -915,6 +976,27 @@ class TestDeleteResources:
         error_item = bulk_result["results"][0]
         assert error_item["status"] == ItemStatus.ERROR.value
         assert "not found" in error_item["error"].lower()
+
+    @pytest.mark.asyncio
+    async def test_delete_unexpected_exception(self, mock_context: Context) -> None:
+        """Test delete_resources handles unexpected exceptions gracefully."""
+        from npm_mcp.tools.bulk import ResourceType, delete_resources
+
+        server_ctx = mock_context.request_context.lifespan_context
+
+        # Setup: Mock get_client to raise an unexpected exception
+        server_ctx.instance_manager.get_client.side_effect = RuntimeError("Unexpected API error")
+
+        # Execute: Attempt to delete
+        result = await delete_resources(
+            ctx=mock_context,
+            resource_type=ResourceType.PROXY_HOSTS,
+            resource_ids=[1, 2],
+        )
+
+        # Verify: Error is caught and returned
+        assert result["success"] is False
+        assert "Unexpected API error" in result["error"]
 
 
 class TestExportConfig:
@@ -1334,8 +1416,7 @@ class TestExportConfig:
 
         # Setup: Mock 100 proxy hosts
         mock_client.get.return_value = [
-            {"id": i, "domain_names": [f"app{i}.example.com"]}
-            for i in range(1, 101)
+            {"id": i, "domain_names": [f"app{i}.example.com"]} for i in range(1, 101)
         ]
 
         # Execute: Export large dataset
@@ -1465,7 +1546,9 @@ class TestImportConfig:
         mock_client = await server_ctx.instance_manager.get_client()
 
         # Setup: JSON string
-        import_json = '{"proxy_hosts": [{"domain_names": ["app.example.com"], "forward_host": "localhost"}]}'
+        import_json = (
+            '{"proxy_hosts": [{"domain_names": ["app.example.com"], "forward_host": "localhost"}]}'
+        )
 
         # Mock create
         mock_client.post.return_value = {"id": 1, "domain_names": ["app.example.com"]}
@@ -1759,8 +1842,7 @@ proxy_hosts:
 
         # Mock creates
         mock_client.post.side_effect = [
-            {"id": i, "domain_names": [f"app{i}.example.com"]}
-            for i in range(1, 101)
+            {"id": i, "domain_names": [f"app{i}.example.com"]} for i in range(1, 101)
         ]
 
         # Execute: Import large dataset
@@ -1792,8 +1874,7 @@ proxy_hosts:
 
         # Mock creates
         mock_client.post.side_effect = [
-            {"id": i, "domain_names": [f"app{i}.example.com"]}
-            for i in range(1, 11)
+            {"id": i, "domain_names": [f"app{i}.example.com"]} for i in range(1, 11)
         ]
 
         # Execute: Import with batch_size=3
@@ -1809,3 +1890,23 @@ proxy_hosts:
         bulk_result = result["result"]
         assert bulk_result["total_items"] == 10
         assert bulk_result["successful"] == 10
+
+
+class TestBulkToolsRegistration:
+    """Test MCP server registration for bulk tools."""
+
+    def test_register_bulk_tools(self):
+        """Test that bulk tools can be registered with MCP server."""
+        from unittest.mock import MagicMock
+
+        from npm_mcp.tools.bulk import register_bulk_tools
+
+        # Create a mock MCP server
+        mock_server = MagicMock()
+        mock_server.tool = MagicMock(return_value=lambda f: f)
+
+        # Register the bulk tools
+        register_bulk_tools(mock_server)
+
+        # Verify tool decorator was called
+        assert mock_server.tool.called

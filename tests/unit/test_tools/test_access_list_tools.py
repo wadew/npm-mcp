@@ -13,7 +13,7 @@ Test Coverage:
 - Integration with InstanceManager and NPM client
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -46,8 +46,8 @@ def sample_access_list_data():
     return {
         "id": 3,
         "name": "Office Network",
-        "created_on": datetime.now().isoformat(),
-        "modified_on": datetime.now().isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
+        "modified_on": datetime.now(UTC).isoformat(),
         "satisfy_any": True,
         "pass_auth": False,
         "items": [
@@ -65,7 +65,7 @@ def sample_access_list_with_auth():
     return {
         "id": 4,
         "name": "Protected Area",
-        "created_on": datetime.now().isoformat(),
+        "created_on": datetime.now(UTC).isoformat(),
         "satisfy_any": False,
         "pass_auth": False,
         "items": [{"directive": "allow", "address": "all"}],
@@ -95,9 +95,7 @@ class TestListAccessLists:
         # Setup mock client
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[sample_access_list_data])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_access_lists(mock_mcp_context)
@@ -125,9 +123,7 @@ class TestListAccessLists:
         mock_client.get = AsyncMock(
             return_value=[sample_access_list_data, sample_access_list_with_auth]
         )
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_access_lists(mock_mcp_context)
@@ -148,9 +144,7 @@ class TestListAccessLists:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[sample_access_list_with_auth])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_access_lists(mock_mcp_context)
@@ -161,17 +155,13 @@ class TestListAccessLists:
         assert len(result["access_lists"][0]["clients"]) == 2
 
     @pytest.mark.asyncio
-    async def test_list_access_lists_empty_result(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_list_access_lists_empty_result(self, mock_mcp_context, mock_server_context):
         """Test listing access lists when none exist."""
         from npm_mcp.tools.access_list import npm_list_access_lists
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_access_lists(mock_mcp_context)
@@ -190,33 +180,23 @@ class TestListAccessLists:
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value=[sample_access_list_data])
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
-        result = await npm_list_access_lists(
-            mock_mcp_context, instance_name="production"
-        )
+        result = await npm_list_access_lists(mock_mcp_context, instance_name="production")
 
         # Verify
         assert result["success"] is True
-        mock_server_context.instance_manager.get_client.assert_called_once_with(
-            "production"
-        )
+        mock_server_context.instance_manager.get_client.assert_called_once_with("production")
 
     @pytest.mark.asyncio
-    async def test_list_access_lists_api_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_list_access_lists_api_error(self, mock_mcp_context, mock_server_context):
         """Test handling API errors when listing access lists."""
         from npm_mcp.tools.access_list import npm_list_access_lists
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(side_effect=Exception("API connection failed"))
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_list_access_lists(mock_mcp_context)
@@ -238,9 +218,7 @@ class TestListAccessLists:
         )
 
         # Execute
-        result = await npm_list_access_lists(
-            mock_mcp_context, instance_name="nonexistent"
-        )
+        result = await npm_list_access_lists(mock_mcp_context, instance_name="nonexistent")
 
         # Verify
         assert result["success"] is False
@@ -264,9 +242,7 @@ class TestManageAccessListCreate:
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=sample_access_list_data)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -299,9 +275,7 @@ class TestManageAccessListCreate:
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=sample_access_list_with_auth)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -326,9 +300,7 @@ class TestManageAccessListCreate:
         assert len(call_args["clients"]) == 2
 
     @pytest.mark.asyncio
-    async def test_create_access_list_ipv6_support(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_create_access_list_ipv6_support(self, mock_mcp_context, mock_server_context):
         """Test creating an access list with IPv6 addresses."""
         from npm_mcp.tools.access_list import npm_manage_access_list
 
@@ -344,9 +316,7 @@ class TestManageAccessListCreate:
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=access_list_data)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -364,9 +334,7 @@ class TestManageAccessListCreate:
         assert result["access_list"]["items"][0]["address"] == "2001:db8::/32"
 
     @pytest.mark.asyncio
-    async def test_create_access_list_deny_directive(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_create_access_list_deny_directive(self, mock_mcp_context, mock_server_context):
         """Test creating an access list with deny directives."""
         from npm_mcp.tools.access_list import npm_manage_access_list
 
@@ -381,9 +349,7 @@ class TestManageAccessListCreate:
 
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value=access_list_data)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -459,9 +425,7 @@ class TestManageAccessListUpdate:
 
         mock_client = AsyncMock()
         mock_client.put = AsyncMock(return_value=updated_list)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -491,9 +455,7 @@ class TestManageAccessListUpdate:
 
         mock_client = AsyncMock()
         mock_client.put = AsyncMock(return_value=updated_list)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -523,9 +485,7 @@ class TestManageAccessListUpdate:
 
         mock_client = AsyncMock()
         mock_client.put = AsyncMock(return_value=updated_list)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -551,9 +511,7 @@ class TestManageAccessListUpdate:
 
         mock_client = AsyncMock()
         mock_client.put = AsyncMock(return_value=updated_list)
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
         result = await npm_manage_access_list(
@@ -565,9 +523,7 @@ class TestManageAccessListUpdate:
         assert result["access_list"]["satisfy_any"] is False
 
     @pytest.mark.asyncio
-    async def test_update_access_list_missing_list_id(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_update_access_list_missing_list_id(self, mock_mcp_context, mock_server_context):
         """Test updating access list without providing list_id."""
         from npm_mcp.tools.access_list import npm_manage_access_list
 
@@ -578,9 +534,7 @@ class TestManageAccessListUpdate:
 
         # Verify
         assert result["success"] is False
-        assert "list_id" in result["error"].lower() or "required" in result[
-            "error"
-        ].lower()
+        assert "list_id" in result["error"].lower() or "required" in result["error"].lower()
 
 
 # ============================================================================
@@ -592,22 +546,16 @@ class TestManageAccessListDelete:
     """Test suite for npm_manage_access_list delete operations."""
 
     @pytest.mark.asyncio
-    async def test_delete_access_list(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_delete_access_list(self, mock_mcp_context, mock_server_context):
         """Test deleting an access list."""
         from npm_mcp.tools.access_list import npm_manage_access_list
 
         mock_client = AsyncMock()
         mock_client.delete = AsyncMock(return_value={"success": True})
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
-        result = await npm_manage_access_list(
-            mock_mcp_context, operation="delete", list_id=3
-        )
+        result = await npm_manage_access_list(mock_mcp_context, operation="delete", list_id=3)
 
         # Verify
         assert result["success"] is True
@@ -616,9 +564,7 @@ class TestManageAccessListDelete:
         mock_client.delete.assert_called_once_with("/api/nginx/access-lists/3")
 
     @pytest.mark.asyncio
-    async def test_delete_access_list_missing_list_id(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_delete_access_list_missing_list_id(self, mock_mcp_context, mock_server_context):
         """Test deleting access list without providing list_id."""
         from npm_mcp.tools.access_list import npm_manage_access_list
 
@@ -630,24 +576,16 @@ class TestManageAccessListDelete:
         assert "list_id" in result["error"].lower()
 
     @pytest.mark.asyncio
-    async def test_delete_access_list_not_found(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_delete_access_list_not_found(self, mock_mcp_context, mock_server_context):
         """Test deleting a non-existent access list."""
         from npm_mcp.tools.access_list import npm_manage_access_list
 
         mock_client = AsyncMock()
-        mock_client.delete = AsyncMock(
-            side_effect=Exception("Access list not found")
-        )
-        mock_server_context.instance_manager.get_client = AsyncMock(
-            return_value=mock_client
-        )
+        mock_client.delete = AsyncMock(side_effect=Exception("Access list not found"))
+        mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
         # Execute
-        result = await npm_manage_access_list(
-            mock_mcp_context, operation="delete", list_id=999
-        )
+        result = await npm_manage_access_list(mock_mcp_context, operation="delete", list_id=999)
 
         # Verify
         assert result["success"] is False
@@ -659,15 +597,11 @@ class TestManageAccessListDelete:
         from npm_mcp.tools.access_list import npm_manage_access_list
 
         # Execute
-        result = await npm_manage_access_list(
-            mock_mcp_context, operation="invalid_op", list_id=3
-        )
+        result = await npm_manage_access_list(mock_mcp_context, operation="invalid_op", list_id=3)
 
         # Verify
         assert result["success"] is False
-        assert "operation" in result["error"].lower() or "invalid" in result[
-            "error"
-        ].lower()
+        assert "operation" in result["error"].lower() or "invalid" in result["error"].lower()
 
 
 # ============================================================================

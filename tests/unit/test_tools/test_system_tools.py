@@ -156,7 +156,9 @@ class TestGetSystemSettings:
 
         # Mock the API response
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = sample_settings
+        mock_response = Mock()
+        mock_response.json.return_value = sample_settings
+        mock_client.get.return_value = mock_response
 
         # Call the tool
         result = await npm_get_system_settings(ctx=mock_mcp_context)
@@ -180,17 +182,15 @@ class TestGetSystemSettings:
 
         # Set up mock client
         mock_client = AsyncMock()
-        mock_client.get.return_value = sample_settings
+        mock_response = Mock()
+        mock_response.json.return_value = sample_settings
+        mock_client.get.return_value = mock_response
         mock_server_context.instance_manager.get_client = AsyncMock(return_value=mock_client)
 
-        result = await npm_get_system_settings(
-            instance_name="production", ctx=mock_mcp_context
-        )
+        result = await npm_get_system_settings(instance_name="production", ctx=mock_mcp_context)
 
         # Verify get_client was called with instance name
-        mock_server_context.instance_manager.get_client.assert_called_once_with(
-            "production"
-        )
+        mock_server_context.instance_manager.get_client.assert_called_once_with("production")
         assert result["success"] is True
 
     @pytest.mark.asyncio
@@ -213,9 +213,7 @@ class TestGetSystemSettings:
         assert "500" in result["error"] or "Internal Server Error" in result["error"]
 
     @pytest.mark.asyncio
-    async def test_get_settings_instance_not_found(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_settings_instance_not_found(self, mock_mcp_context, mock_server_context):
         """Test handling instance not found error."""
         from npm_mcp.tools.system import npm_get_system_settings
 
@@ -224,9 +222,7 @@ class TestGetSystemSettings:
             "Instance 'unknown' not found"
         )
 
-        result = await npm_get_system_settings(
-            instance_name="unknown", ctx=mock_mcp_context
-        )
+        result = await npm_get_system_settings(instance_name="unknown", ctx=mock_mcp_context)
 
         assert result["success"] is False
         assert "error" in result
@@ -294,9 +290,7 @@ class TestUpdateSystemSettings:
         assert result["updated_settings"]["default_site"] == "redirect"
 
     @pytest.mark.asyncio
-    async def test_update_settings_validation_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_update_settings_validation_error(self, mock_mcp_context, mock_server_context):
         """Test handling validation errors when updating settings."""
         from npm_mcp.tools.system import npm_update_system_settings
 
@@ -317,9 +311,7 @@ class TestUpdateSystemSettings:
         assert "error" in result
 
     @pytest.mark.asyncio
-    async def test_update_settings_empty_dict(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_update_settings_empty_dict(self, mock_mcp_context, mock_server_context):
         """Test handling empty settings dict."""
         from npm_mcp.tools.system import npm_update_system_settings
 
@@ -333,9 +325,7 @@ class TestUpdateSystemSettings:
         assert "error" in result
 
     @pytest.mark.asyncio
-    async def test_update_settings_unexpected_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_update_settings_unexpected_error(self, mock_mcp_context, mock_server_context):
         """Test handling unexpected errors when updating settings."""
         from npm_mcp.tools.system import npm_update_system_settings
 
@@ -368,7 +358,9 @@ class TestGetAuditLogs:
 
         # Mock the API response
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = sample_audit_logs
+        mock_response = Mock()
+        mock_response.json.return_value = sample_audit_logs
+        mock_client.get.return_value = mock_response
 
         # Call the tool
         result = await npm_get_audit_logs(ctx=mock_mcp_context)
@@ -391,7 +383,9 @@ class TestGetAuditLogs:
 
         mock_client = await mock_server_context.instance_manager.get_client()
         filtered_logs = [sample_audit_logs[0]]
-        mock_client.get.return_value = filtered_logs
+        mock_response = Mock()
+        mock_response.json.return_value = filtered_logs
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_audit_logs(
             start_date="2025-10-26T10:00:00Z",
@@ -417,7 +411,9 @@ class TestGetAuditLogs:
 
         mock_client = await mock_server_context.instance_manager.get_client()
         filtered_logs = [log for log in sample_audit_logs if log["user_id"] == 1]
-        mock_client.get.return_value = filtered_logs
+        mock_response = Mock()
+        mock_response.json.return_value = filtered_logs
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_audit_logs(user_id=1, ctx=mock_mcp_context)
 
@@ -438,11 +434,11 @@ class TestGetAuditLogs:
 
         mock_client = await mock_server_context.instance_manager.get_client()
         filtered_logs = [sample_audit_logs[0]]  # Only "created" action
-        mock_client.get.return_value = filtered_logs
+        mock_response = Mock()
+        mock_response.json.return_value = filtered_logs
+        mock_client.get.return_value = mock_response
 
-        result = await npm_get_audit_logs(
-            action_filter="created", ctx=mock_mcp_context
-        )
+        result = await npm_get_audit_logs(action_filter="created", ctx=mock_mcp_context)
 
         # Verify action filter was passed
         call_args = mock_client.get.call_args
@@ -458,7 +454,11 @@ class TestGetAuditLogs:
         from npm_mcp.tools.system import npm_get_audit_logs
 
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = sample_audit_logs
+        mock_response = Mock()
+
+        mock_response.json.return_value = sample_audit_logs
+
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_audit_logs(page=2, limit=50, ctx=mock_mcp_context)
 
@@ -470,14 +470,14 @@ class TestGetAuditLogs:
         assert result["success"] is True
 
     @pytest.mark.asyncio
-    async def test_get_audit_logs_empty_result(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_audit_logs_empty_result(self, mock_mcp_context, mock_server_context):
         """Test getting audit logs when no logs match filters."""
         from npm_mcp.tools.system import npm_get_audit_logs
 
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = []
+        mock_response = Mock()
+        mock_response.json.return_value = []
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_audit_logs(user_id=999, ctx=mock_mcp_context)
 
@@ -486,15 +486,11 @@ class TestGetAuditLogs:
         assert result["total"] == 0
 
     @pytest.mark.asyncio
-    async def test_get_audit_logs_invalid_date_format(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_audit_logs_invalid_date_format(self, mock_mcp_context, mock_server_context):
         """Test handling invalid date format."""
         from npm_mcp.tools.system import npm_get_audit_logs
 
-        result = await npm_get_audit_logs(
-            start_date="invalid-date", ctx=mock_mcp_context
-        )
+        result = await npm_get_audit_logs(start_date="invalid-date", ctx=mock_mcp_context)
 
         # Should handle validation error
         assert result["success"] is False
@@ -508,7 +504,9 @@ class TestGetAuditLogs:
         from npm_mcp.tools.system import npm_get_audit_logs
 
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = [sample_audit_logs[0]]
+        mock_response = Mock()
+        mock_response.json.return_value = [sample_audit_logs[0]]
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_audit_logs(
             start_date="2025-10-26T00:00:00Z",
@@ -533,9 +531,7 @@ class TestGetAuditLogs:
         assert result["success"] is True
 
     @pytest.mark.asyncio
-    async def test_get_audit_logs_unexpected_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_audit_logs_unexpected_error(self, mock_mcp_context, mock_server_context):
         """Test handling unexpected errors when getting audit logs."""
         from npm_mcp.tools.system import npm_get_audit_logs
 
@@ -565,7 +561,11 @@ class TestGetHostReports:
 
         # Mock the API response
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = sample_host_reports
+        mock_response = Mock()
+
+        mock_response.json.return_value = sample_host_reports
+
+        mock_client.get.return_value = mock_response
 
         # Call the tool
         result = await npm_get_host_reports(ctx=mock_mcp_context)
@@ -590,7 +590,9 @@ class TestGetHostReports:
         mock_client = await mock_server_context.instance_manager.get_client()
         report_1h = sample_host_reports.copy()
         report_1h["report_period"] = "1h"
-        mock_client.get.return_value = report_1h
+        mock_response = Mock()
+        mock_response.json.return_value = report_1h
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_host_reports(time_range="1h", ctx=mock_mcp_context)
 
@@ -611,7 +613,9 @@ class TestGetHostReports:
         mock_client = await mock_server_context.instance_manager.get_client()
         report_7d = sample_host_reports.copy()
         report_7d["report_period"] = "7d"
-        mock_client.get.return_value = report_7d
+        mock_response = Mock()
+        mock_response.json.return_value = report_7d
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_host_reports(time_range="7d", ctx=mock_mcp_context)
 
@@ -630,7 +634,9 @@ class TestGetHostReports:
         mock_client = await mock_server_context.instance_manager.get_client()
         report_30d = sample_host_reports.copy()
         report_30d["report_period"] = "30d"
-        mock_client.get.return_value = report_30d
+        mock_response = Mock()
+        mock_response.json.return_value = report_30d
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_host_reports(time_range="30d", ctx=mock_mcp_context)
 
@@ -638,15 +644,11 @@ class TestGetHostReports:
         assert result["report"]["report_period"] == "30d"
 
     @pytest.mark.asyncio
-    async def test_get_host_reports_invalid_time_range(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_host_reports_invalid_time_range(self, mock_mcp_context, mock_server_context):
         """Test handling invalid time range."""
         from npm_mcp.tools.system import npm_get_host_reports
 
-        result = await npm_get_host_reports(
-            time_range="invalid", ctx=mock_mcp_context
-        )
+        result = await npm_get_host_reports(time_range="invalid", ctx=mock_mcp_context)
 
         # Should fail validation
         assert result["success"] is False
@@ -662,7 +664,9 @@ class TestGetHostReports:
         mock_client = await mock_server_context.instance_manager.get_client()
         filtered_report = sample_host_reports.copy()
         filtered_report["hosts"] = [sample_host_reports["hosts"][0]]
-        mock_client.get.return_value = filtered_report
+        mock_response = Mock()
+        mock_response.json.return_value = filtered_report
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_host_reports(host_ids=[42], ctx=mock_mcp_context)
 
@@ -682,7 +686,11 @@ class TestGetHostReports:
         from npm_mcp.tools.system import npm_get_host_reports
 
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = sample_host_reports
+        mock_response = Mock()
+
+        mock_response.json.return_value = sample_host_reports
+
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_host_reports(host_ids=[42, 43], ctx=mock_mcp_context)
 
@@ -700,11 +708,13 @@ class TestGetHostReports:
         from npm_mcp.tools.system import npm_get_host_reports
 
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = sample_host_reports
+        mock_response = Mock()
 
-        result = await npm_get_host_reports(
-            metrics=["requests", "bandwidth"], ctx=mock_mcp_context
-        )
+        mock_response.json.return_value = sample_host_reports
+
+        mock_client.get.return_value = mock_response
+
+        result = await npm_get_host_reports(metrics=["requests", "bandwidth"], ctx=mock_mcp_context)
 
         # Verify metrics filter
         call_args = mock_client.get.call_args
@@ -713,9 +723,7 @@ class TestGetHostReports:
         assert result["success"] is True
 
     @pytest.mark.asyncio
-    async def test_get_host_reports_empty_result(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_host_reports_empty_result(self, mock_mcp_context, mock_server_context):
         """Test getting reports when no hosts match."""
         from npm_mcp.tools.system import npm_get_host_reports
 
@@ -725,7 +733,9 @@ class TestGetHostReports:
             "generated_at": "2025-10-26T10:30:00Z",
             "hosts": [],
         }
-        mock_client.get.return_value = empty_report
+        mock_response = Mock()
+        mock_response.json.return_value = empty_report
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_host_reports(host_ids=[999], ctx=mock_mcp_context)
 
@@ -740,7 +750,11 @@ class TestGetHostReports:
         from npm_mcp.tools.system import npm_get_host_reports
 
         mock_client = await mock_server_context.instance_manager.get_client()
-        mock_client.get.return_value = sample_host_reports
+        mock_response = Mock()
+
+        mock_response.json.return_value = sample_host_reports
+
+        mock_client.get.return_value = mock_response
 
         result = await npm_get_host_reports(
             time_range="7d",
@@ -760,9 +774,7 @@ class TestGetHostReports:
         assert result["success"] is True
 
     @pytest.mark.asyncio
-    async def test_get_host_reports_unexpected_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_host_reports_unexpected_error(self, mock_mcp_context, mock_server_context):
         """Test handling unexpected errors when getting host reports."""
         from npm_mcp.tools.system import npm_get_host_reports
 
@@ -777,9 +789,7 @@ class TestGetHostReports:
         assert "Unexpected" in result["error"]
 
     @pytest.mark.asyncio
-    async def test_get_host_reports_api_error(
-        self, mock_mcp_context, mock_server_context
-    ):
+    async def test_get_host_reports_api_error(self, mock_mcp_context, mock_server_context):
         """Test handling API errors when getting host reports."""
         from npm_mcp.tools.system import npm_get_host_reports
 

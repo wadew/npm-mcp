@@ -2,5 +2,16 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
-  ]
+  ],
+  "packageRules": [
+    {
+      "description": "Disable Python version updates - keep 3.10-3.12 range",
+      "matchPackageNames": ["python"],
+      "matchManagers": ["dockerfile", "pep621", "pyenv"],
+      "enabled": false
+    }
+  ],
+  "constraints": {
+    "python": ">=3.10 <3.13"
+  }
 }

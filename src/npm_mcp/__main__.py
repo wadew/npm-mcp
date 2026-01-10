@@ -4,22 +4,36 @@ Entry point for NPM MCP Server.
 This module provides the main() function that initializes and runs the MCP server
 with stdio transport (standard input/output for communication with LLM clients).
 
+By default, only category meta-tools are loaded at startup for reduced context usage.
+Use --all-tools flag to load all tools at startup (backward compatible behavior).
+
 Usage:
-    python -m npm_mcp
+    python -m npm_mcp              # Lazy loading (recommended)
+    python -m npm_mcp --all-tools  # Load all tools at startup
     OR
-    npm-mcp  (if installed via pip)
+    npm-mcp                        # Lazy loading (recommended)
+    npm-mcp --all-tools            # Load all tools at startup
 """
 
-from npm_mcp.server import create_mcp_server
-from npm_mcp.tools.access_list import register_access_list_tools
-from npm_mcp.tools.bulk import register_bulk_tools
-from npm_mcp.tools.certificate import register_certificate_tools
-from npm_mcp.tools.instance import register_instance_tools
-from npm_mcp.tools.proxy_host import register_proxy_host_tools
-from npm_mcp.tools.redirection import register_redirection_tools
-from npm_mcp.tools.stream import register_stream_tools
-from npm_mcp.tools.system import register_system_tools
-from npm_mcp.tools.user import register_user_tools
+import argparse
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments.
+
+    Returns:
+        Parsed arguments namespace.
+    """
+    parser = argparse.ArgumentParser(
+        prog="npm-mcp",
+        description="NPM MCP Server - Manage Nginx Proxy Manager via MCP protocol",
+    )
+    parser.add_argument(
+        "--all-tools",
+        action="store_true",
+        help="Load all tools at startup instead of lazy loading (backward compatible)",
+    )
+    return parser.parse_args()
 
 
 def main() -> None:
@@ -27,43 +41,29 @@ def main() -> None:
     Initialize and run the MCP server with stdio transport.
 
     This function:
-    1. Creates the FastMCP server instance
-    2. Registers all MCP tools
-    3. Runs the server with stdio transport for JSON-RPC communication
-    4. Handles graceful shutdown on KeyboardInterrupt
+    1. Parses CLI arguments
+    2. Creates the FastMCP server instance with CategoryManager
+    3. Optionally enables all tool categories (if --all-tools flag is set)
+    4. Runs the server with stdio transport for JSON-RPC communication
+    5. Handles graceful shutdown on KeyboardInterrupt
 
     The server will run until interrupted (Ctrl+C) or terminated by the client.
     """
+    args = parse_args()
+
+    # Configure tool loading before creating server
+    if args.all_tools:
+        from npm_mcp.server import set_load_all_tools
+
+        set_load_all_tools(True)
+
     try:
-        # Create MCP server
+        # Create MCP server with CategoryManager
+        # - If --all-tools: all tools registered at startup
+        # - Otherwise: only category meta-tools registered (lazy loading)
+        from npm_mcp.server import create_mcp_server
+
         server = create_mcp_server()
-
-        # Register instance management tools (7 tools)
-        register_instance_tools(server)
-
-        # Register proxy host management tools (3 tools)
-        register_proxy_host_tools(server)
-
-        # Register certificate management tools (3 tools)
-        register_certificate_tools(server)
-
-        # Register access list management tools (2 tools)
-        register_access_list_tools(server)
-
-        # Register stream management tools (2 tools)
-        register_stream_tools(server)
-
-        # Register redirection and dead host management tools (4 tools)
-        register_redirection_tools(server)
-
-        # Register user management tools (2 tools)
-        register_user_tools(server)
-
-        # Register system and reporting tools (4 tools)
-        register_system_tools(server)
-
-        # Register bulk operations tool (1 unified tool for 5 operations)
-        register_bulk_tools(server)
 
         # Run with stdio transport (blocking call)
         server.run(transport="stdio")

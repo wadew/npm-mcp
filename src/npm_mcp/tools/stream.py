@@ -11,6 +11,7 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from npm_mcp.types import MCPContext
 
@@ -407,5 +408,10 @@ def register_stream_tools(server: FastMCP) -> None:
     Args:
         server: FastMCP server instance
     """
-    server.tool()(npm_list_streams)
-    server.tool()(npm_manage_stream)
+    # npm_list_streams (read-only, idempotent)
+    server.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_list_streams
+    )
+
+    # npm_manage_stream (destructive - creates, updates, deletes, enables, disables)
+    server.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_stream)

@@ -13,6 +13,7 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from npm_mcp.types import MCPContext
 
@@ -673,7 +674,18 @@ def register_redirection_tools(mcp: FastMCP) -> None:
     Args:
         mcp: FastMCP server instance
     """
-    mcp.tool()(npm_list_redirections)
-    mcp.tool()(npm_manage_redirection)
-    mcp.tool()(npm_list_dead_hosts)
-    mcp.tool()(npm_manage_dead_host)
+    # npm_list_redirections (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_list_redirections
+    )
+
+    # npm_manage_redirection (destructive - creates, updates, deletes)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_redirection)
+
+    # npm_list_dead_hosts (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_list_dead_hosts
+    )
+
+    # npm_manage_dead_host (destructive - creates, updates, deletes)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_dead_host)

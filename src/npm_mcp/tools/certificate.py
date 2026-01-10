@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from npm_mcp.types import MCPContext
 
@@ -521,6 +522,15 @@ def register_certificate_tools(mcp: FastMCP) -> None:
     Args:
         mcp: FastMCP server instance
     """
-    mcp.tool()(npm_list_certificates)
-    mcp.tool()(npm_manage_certificate)
-    mcp.tool()(npm_validate_certificate)
+    # npm_list_certificates (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_list_certificates
+    )
+
+    # npm_manage_certificate (destructive - creates, updates, deletes, renews)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_certificate)
+
+    # npm_validate_certificate (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_validate_certificate
+    )

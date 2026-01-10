@@ -46,6 +46,7 @@ from typing import Any
 import httpx
 import structlog
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from npm_mcp.client.npm_client import NPMClient
 from npm_mcp.server import ServerContext
@@ -624,16 +625,22 @@ def register_system_tools(mcp: FastMCP) -> None:
         >>> server = FastMCP("npm-mcp")
         >>> register_system_tools(server)
     """
-    # Register npm_get_system_settings
-    mcp.tool()(npm_get_system_settings)
+    # npm_get_system_settings (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_get_system_settings
+    )
 
-    # Register npm_update_system_settings
-    mcp.tool()(npm_update_system_settings)
+    # npm_update_system_settings (destructive - modifies system settings)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_update_system_settings)
 
-    # Register npm_get_audit_logs
-    mcp.tool()(npm_get_audit_logs)
+    # npm_get_audit_logs (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_get_audit_logs
+    )
 
-    # Register npm_get_host_reports
-    mcp.tool()(npm_get_host_reports)
+    # npm_get_host_reports (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_get_host_reports
+    )
 
     logger.info("system_tools.registered", tool_count=4)

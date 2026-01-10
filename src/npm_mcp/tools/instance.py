@@ -27,6 +27,7 @@ Note:
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from npm_mcp.config.models import InstanceConfig
 from npm_mcp.server import ServerContext
@@ -692,23 +693,31 @@ def register_instance_tools(mcp: FastMCP) -> None:
         register_instance_tools(server)
         server.run()
     """
-    # Tool 1: npm_manage_instance
-    mcp.tool()(npm_manage_instance)
+    # Tool 1: npm_manage_instance (destructive - creates, updates, deletes)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_instance)
 
-    # Tool 2: npm_get_instance
-    mcp.tool()(npm_get_instance)
+    # Tool 2: npm_get_instance (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_get_instance
+    )
 
-    # Tool 3: npm_list_instances
-    mcp.tool()(npm_list_instances)
+    # Tool 3: npm_list_instances (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_list_instances
+    )
 
-    # Tool 4: npm_select_instance
-    mcp.tool()(npm_select_instance)
+    # Tool 4: npm_select_instance (idempotent state change)
+    mcp.tool(annotations=ToolAnnotations(idempotentHint=True))(npm_select_instance)
 
-    # Tool 5: npm_update_instance_credentials
-    mcp.tool()(npm_update_instance_credentials)
+    # Tool 5: npm_update_instance_credentials (destructive - modifies credentials)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(
+        npm_update_instance_credentials
+    )
 
-    # Tool 6: npm_validate_instance_config
-    mcp.tool()(npm_validate_instance_config)
+    # Tool 6: npm_validate_instance_config (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_validate_instance_config
+    )
 
-    # Tool 7: npm_set_default_instance
-    mcp.tool()(npm_set_default_instance)
+    # Tool 7: npm_set_default_instance (idempotent state change)
+    mcp.tool(annotations=ToolAnnotations(idempotentHint=True))(npm_set_default_instance)

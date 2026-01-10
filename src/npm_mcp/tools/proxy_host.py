@@ -11,6 +11,9 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 
 from typing import Any, Literal
 
+from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+
 from npm_mcp.types import MCPContext
 
 # Constants
@@ -613,7 +616,7 @@ async def npm_manage_proxy_host(
         return {"success": False, "error": str(e)}
 
 
-def register_proxy_host_tools(mcp: Any) -> None:  # noqa: ANN401
+def register_proxy_host_tools(mcp: FastMCP) -> None:
     """
     Register all 3 proxy host management tools with FastMCP server.
 
@@ -625,6 +628,15 @@ def register_proxy_host_tools(mcp: Any) -> None:  # noqa: ANN401
         2. npm_get_proxy_host - Get detailed proxy host information
         3. npm_manage_proxy_host - Create, update, delete, enable, disable proxy hosts
     """
-    mcp.tool()(npm_list_proxy_hosts)
-    mcp.tool()(npm_get_proxy_host)
-    mcp.tool()(npm_manage_proxy_host)
+    # npm_list_proxy_hosts (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_list_proxy_hosts
+    )
+
+    # npm_get_proxy_host (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_get_proxy_host
+    )
+
+    # npm_manage_proxy_host (destructive - creates, updates, deletes)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_proxy_host)

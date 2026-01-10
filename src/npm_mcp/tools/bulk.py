@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import yaml
+from mcp.types import ToolAnnotations
 
 from npm_mcp.models.bulk import (
     BulkOperationItemResult,
@@ -1185,8 +1186,8 @@ def register_bulk_tools(server: Any) -> None:  # noqa: ANN401
         >>> server.run(transport="stdio")
     """
 
-    # Register unified bulk operations tool
-    @server.tool()  # type: ignore[untyped-decorator]
+    # Register unified bulk operations tool (destructive - performs batch modifications)
+    @server.tool(annotations=ToolAnnotations(destructiveHint=True))  # type: ignore[untyped-decorator]
     async def npm_bulk_operations(
         ctx: MCPContext,
         operation: str,

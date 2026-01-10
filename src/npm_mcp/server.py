@@ -8,6 +8,7 @@ Key components:
 - ServerContext: Dataclass holding Phase 1 components shared across tools
 - create_server_lifespan: Factory function for async lifespan context manager
 - create_mcp_server: Factory function for FastMCP server instance
+- CategoryManager integration for lazy tool loading
 
 Usage:
     from npm_mcp.server import create_mcp_server
@@ -28,6 +29,27 @@ from npm_mcp.config.loader import load_config
 from npm_mcp.config.models import Config
 from npm_mcp.instance_manager import InstanceManager
 from npm_mcp.utils.logging import setup_logging
+
+# Global flag to track if all tools should be loaded at startup
+_load_all_tools: bool = False
+
+
+def set_load_all_tools(value: bool) -> None:
+    """Set the flag to load all tools at startup.
+
+    When True, all tool categories are enabled at startup (backward compatible).
+    When False, only category meta-tools are loaded (lazy loading).
+
+    Args:
+        value: Whether to load all tools at startup.
+    """
+    global _load_all_tools  # noqa: PLW0603
+    _load_all_tools = value
+
+
+def get_load_all_tools() -> bool:
+    """Get the current value of the load all tools flag."""
+    return _load_all_tools
 
 
 @dataclass
@@ -167,6 +189,7 @@ def create_mcp_server() -> FastMCP:
     - Name: "npm-mcp"
     - Version: Imported from package
     - Lifespan: Phase 1 component initialization/cleanup
+    - CategoryManager for lazy tool loading
 
     Tools can be registered on the returned server using the @server.tool() decorator.
 
@@ -185,11 +208,19 @@ def create_mcp_server() -> FastMCP:
             instances = server_ctx.config.instances
             return {"instances": [i.name for i in instances]}
     """
+    # Import here to avoid circular imports
+    from npm_mcp.prompts import register_all_prompts
+    from npm_mcp.tools.categories import (
+        CategoryManager,
+        register_category_tools,
+        set_category_manager,
+    )
+
     # Create lifespan function
     lifespan_fn = create_server_lifespan()
 
     # Create FastMCP server with lifespan
-    return FastMCP(
+    server = FastMCP(
         name="npm-mcp",
         instructions=(
             "NPM MCP Server - Manage Nginx Proxy Manager instances through "
@@ -198,3 +229,19 @@ def create_mcp_server() -> FastMCP:
         ),
         lifespan=lifespan_fn,  # type: ignore[arg-type]
     )
+
+    # Initialize category manager for lazy tool loading
+    category_manager = CategoryManager(server)
+    set_category_manager(category_manager)
+
+    # Register category meta-tools (always available)
+    register_category_tools(server)
+
+    # Register MCP prompts
+    register_all_prompts(server)
+
+    # If --all-tools flag was set, enable all categories at startup
+    if _load_all_tools:
+        category_manager.enable_all()
+
+    return server

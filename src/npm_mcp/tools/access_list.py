@@ -11,6 +11,7 @@ All tools follow FastMCP patterns with ServerContext injection and structured er
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from npm_mcp.types import MCPContext
 
@@ -263,5 +264,10 @@ def register_access_list_tools(mcp: FastMCP) -> None:
     Args:
         mcp: FastMCP server instance
     """
-    mcp.tool()(npm_list_access_lists)
-    mcp.tool()(npm_manage_access_list)
+    # npm_list_access_lists (read-only, idempotent)
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
+        npm_list_access_lists
+    )
+
+    # npm_manage_access_list (destructive - creates, updates, deletes)
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_access_list)

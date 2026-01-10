@@ -202,6 +202,79 @@ def _determine_bulk_status(successful_count: int, failed_count: int, total_items
     return "partial"
 
 
+async def _fetch_resources_by_ids(
+    client: Any,  # noqa: ANN401
+    endpoint: str,
+    resource_ids: list[int],
+    continue_on_error: bool,
+    logger: Any,  # noqa: ANN401
+    resource_type_value: str,
+) -> list[dict[str, Any]]:
+    """Fetch specific resources by ID, handling errors per item."""
+    resources: list[dict[str, Any]] = []
+    for resource_id in resource_ids:
+        try:
+            resource = await client.get(f"{endpoint}/{resource_id}")
+            resources.append(resource)
+        except Exception as e:
+            if not continue_on_error:
+                raise
+            logger.warning(
+                "export_resource_error",
+                resource_type=resource_type_value,
+                resource_id=resource_id,
+                error=str(e),
+            )
+    return resources
+
+
+def _create_import_dry_run_results(
+    data: dict[str, Any],
+    resource_endpoints: dict[str, str],
+) -> list[BulkOperationItemResult]:
+    """Create preview results for dry-run import."""
+    results: list[BulkOperationItemResult] = []
+    item_count = 0
+    for resource_type_str, resources in data.items():
+        if resource_type_str not in resource_endpoints:
+            continue
+        for _ in resources:
+            item_count += 1
+            results.append(
+                BulkOperationItemResult(
+                    resource_id=item_count,
+                    resource_type=ResourceType(resource_type_str),
+                    action="preview",
+                    status=ItemStatus.SKIPPED,
+                    details={"message": "Dry-run mode - no data imported"},
+                )
+            )
+    return results
+
+
+async def _delete_existing_resources_for_replace(
+    client: Any,  # noqa: ANN401
+    endpoint: str,
+    continue_on_error: bool,
+    logger: Any,  # noqa: ANN401
+    resource_type_str: str,
+) -> None:
+    """Delete existing resources as part of replace strategy."""
+    existing_resources = await client.get(endpoint)
+    for existing in existing_resources:
+        try:
+            await client.delete(f"{endpoint}/{existing['id']}")
+        except Exception as e:
+            logger.warning(
+                "import_delete_error",
+                resource_type=resource_type_str,
+                resource_id=existing["id"],
+                error=str(e),
+            )
+            if not continue_on_error:
+                raise
+
+
 async def renew_certificates(
     ctx: MCPContext,
     cert_ids: list[int] | None = None,
@@ -822,25 +895,15 @@ async def export_config(
                 try:
                     # Fetch resources from NPM API
                     if resource_ids:
-                        # Fetch specific resources by ID
-                        resources = []
-                        for resource_id in resource_ids:
-                            try:
-                                resource = await client.get(f"{endpoint}/{resource_id}")
-                                resources.append(resource)
-                            except Exception as e:
-                                # Resource not found or error
-                                if not continue_on_error:
-                                    raise
-                                # Log and continue
-                                server_ctx.logger.warning(
-                                    "export_resource_error",
-                                    resource_type=resource_type.value,
-                                    resource_id=resource_id,
-                                    error=str(e),
-                                )
+                        resources = await _fetch_resources_by_ids(
+                            client,
+                            endpoint,
+                            resource_ids,
+                            continue_on_error,
+                            server_ctx.logger,
+                            resource_type.value,
+                        )
                     else:
-                        # Fetch all resources of this type
                         resources = await client.get(endpoint)
 
                     # Store exported data
@@ -1033,22 +1096,7 @@ async def import_config(
 
         # Handle dry-run mode
         if dry_run:
-            # Create preview results for each resource
-            item_count = 0
-            for resource_type_str, resources in data.items():
-                if resource_type_str not in resource_endpoints:
-                    continue
-                for _ in resources:
-                    item_count += 1
-                    results.append(
-                        BulkOperationItemResult(
-                            resource_id=item_count,
-                            resource_type=ResourceType(resource_type_str),
-                            action="preview",
-                            status=ItemStatus.SKIPPED,
-                            details={"message": "Dry-run mode - no data imported"},
-                        )
-                    )
+            results = _create_import_dry_run_results(data, resource_endpoints)
         else:
             # Process each resource type
             for resource_type_str, resources in data.items():
@@ -1066,19 +1114,13 @@ async def import_config(
                 # Handle replace strategy: delete all existing resources first
                 if strategy == "replace":
                     try:
-                        existing_resources = await client.get(endpoint)
-                        for existing in existing_resources:
-                            try:
-                                await client.delete(f"{endpoint}/{existing['id']}")
-                            except Exception as e:
-                                server_ctx.logger.warning(
-                                    "import_delete_error",
-                                    resource_type=resource_type_str,
-                                    resource_id=existing["id"],
-                                    error=str(e),
-                                )
-                                if not continue_on_error:
-                                    raise
+                        await _delete_existing_resources_for_replace(
+                            client,
+                            endpoint,
+                            continue_on_error,
+                            server_ctx.logger,
+                            resource_type_str,
+                        )
                     except Exception as e:
                         server_ctx.logger.error(
                             "import_replace_fetch_error",

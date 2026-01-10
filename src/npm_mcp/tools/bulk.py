@@ -763,6 +763,58 @@ async def delete_resources(
         return {"success": False, "error": str(e)}
 
 
+def _create_export_dry_run_results(
+    resource_types: list[ResourceType],
+) -> list[BulkOperationItemResult]:
+    """Create preview results for dry-run export."""
+    return [
+        BulkOperationItemResult(
+            resource_id=0,
+            resource_type=rt,
+            action="preview",
+            status=ItemStatus.SKIPPED,
+            details={"message": "Dry-run mode - no data exported"},
+        )
+        for rt in resource_types
+    ]
+
+
+async def _export_single_resource_type(
+    client: Any,  # noqa: ANN401
+    resource_type: ResourceType,
+    endpoint: str,
+    resource_ids: list[int] | None,
+    continue_on_error: bool,
+    logger: Any,  # noqa: ANN401
+) -> tuple[BulkOperationItemResult, list[Any] | None]:
+    """Export a single resource type. Returns (result, data) tuple."""
+    try:
+        if resource_ids:
+            resources = await _fetch_resources_by_ids(
+                client, endpoint, resource_ids, continue_on_error, logger, resource_type.value
+            )
+        else:
+            resources = await client.get(endpoint)
+
+        result = BulkOperationItemResult(
+            resource_id=len(resources),
+            resource_type=resource_type,
+            action="export",
+            status=ItemStatus.SUCCESS,
+            details={"count": len(resources)},
+        )
+        return result, resources
+    except Exception as e:
+        result = BulkOperationItemResult(
+            resource_id=0,
+            resource_type=resource_type,
+            action="export",
+            status=ItemStatus.ERROR,
+            error=str(e),
+        )
+        return result, None
+
+
 async def export_config(
     ctx: MCPContext,
     resource_types: list[ResourceType] | None = None,
@@ -863,23 +915,12 @@ async def export_config(
 
         # Handle dry-run mode
         if dry_run:
-            # Create preview results for each resource type
-            for resource_type in resource_types_to_export:
-                results.append(
-                    BulkOperationItemResult(
-                        resource_id=0,  # Placeholder for resource type
-                        resource_type=resource_type,
-                        action="preview",
-                        status=ItemStatus.SKIPPED,
-                        details={"message": "Dry-run mode - no data exported"},
-                    )
-                )
+            results = _create_export_dry_run_results(resource_types_to_export)
         else:
-            # Export each resource type
+            # Export each resource type using helper
             for resource_type in resource_types_to_export:
                 endpoint = resource_endpoints.get(resource_type)
                 if not endpoint:
-                    # Unsupported resource type
                     results.append(
                         BulkOperationItemResult(
                             resource_id=0,
@@ -892,48 +933,21 @@ async def export_config(
                     failed_count += 1
                     continue
 
-                try:
-                    # Fetch resources from NPM API
-                    if resource_ids:
-                        resources = await _fetch_resources_by_ids(
-                            client,
-                            endpoint,
-                            resource_ids,
-                            continue_on_error,
-                            server_ctx.logger,
-                            resource_type.value,
-                        )
-                    else:
-                        resources = await client.get(endpoint)
+                result, resources = await _export_single_resource_type(
+                    client,
+                    resource_type,
+                    endpoint,
+                    resource_ids,
+                    continue_on_error,
+                    server_ctx.logger,
+                )
+                results.append(result)
 
-                    # Store exported data
+                if resources is not None:
                     export_data[resource_type.value] = resources
-
-                    # Create success result
-                    results.append(
-                        BulkOperationItemResult(
-                            resource_id=len(resources),  # Use count as ID for resource types
-                            resource_type=resource_type,
-                            action="export",
-                            status=ItemStatus.SUCCESS,
-                            details={"count": len(resources)},
-                        )
-                    )
                     successful_count += 1
-
-                except Exception as e:
-                    # Export failed for this resource type
-                    results.append(
-                        BulkOperationItemResult(
-                            resource_id=0,
-                            resource_type=resource_type,
-                            action="export",
-                            status=ItemStatus.ERROR,
-                            error=str(e),
-                        )
-                    )
+                else:
                     failed_count += 1
-
                     if not continue_on_error:
                         break
 
@@ -1009,6 +1023,76 @@ async def export_config(
             error=str(e),
         )
         return {"success": False, "error": str(e)}
+
+
+async def _import_single_resource_type(
+    client: Any,  # noqa: ANN401
+    resource_type: ResourceType,
+    endpoint: str,
+    resources: list[dict[str, Any]],
+    batch_size: int,
+    continue_on_error: bool,
+    strategy: str,
+    logger: Any,  # noqa: ANN401
+    instance_name: str | None,
+) -> tuple[list[BulkOperationItemResult], int, int]:
+    """Import resources for a single resource type. Returns (results, success_count, fail_count)."""
+    # Handle replace strategy: delete existing resources first
+    if strategy == "replace":
+        try:
+            await _delete_existing_resources_for_replace(
+                client, endpoint, continue_on_error, logger, resource_type.value
+            )
+        except Exception as e:
+            logger.error(
+                "import_replace_fetch_error", resource_type=resource_type.value, error=str(e)
+            )
+            if not continue_on_error:
+                raise
+
+    # Configure batch processor
+    items = [{"data": resource} for resource in resources]
+    config = BatchProcessorConfig(
+        batch_size=batch_size, continue_on_error=continue_on_error, dry_run=False
+    )
+    processor = BatchProcessor(config=config)
+
+    # Define process function for individual resource import
+    async def process_resource_import(
+        item: dict[str, Any],
+        *,
+        _endpoint: str = endpoint,
+        _resource_type: ResourceType = resource_type,
+    ) -> BulkOperationItemResult:
+        """Process a single resource import."""
+        resource_data = item["data"]
+        try:
+            created_resource = await client.post(_endpoint, json=resource_data)
+            return BulkOperationItemResult(
+                resource_id=created_resource.get("id", 0),
+                resource_type=_resource_type,
+                action="import",
+                status=ItemStatus.SUCCESS,
+                details={"created_id": created_resource.get("id")},
+            )
+        except Exception as e:
+            return BulkOperationItemResult(
+                resource_id=0,
+                resource_type=_resource_type,
+                action="import",
+                status=ItemStatus.ERROR,
+                error=str(e),
+            )
+
+    # Process batch
+    bulk_result = await processor.process_batch(
+        items=items,
+        process_fn=process_resource_import,
+        operation_type=OperationType.IMPORT_CONFIG,
+        instance_name=instance_name,
+    )
+
+    return list(bulk_result.results), bulk_result.successful, bulk_result.failed
 
 
 async def import_config(
@@ -1098,99 +1182,39 @@ async def import_config(
         if dry_run:
             results = _create_import_dry_run_results(data, resource_endpoints)
         else:
-            # Process each resource type
+            # Process each resource type using helper
             for resource_type_str, resources in data.items():
-                # Validate resource type
                 if resource_type_str not in resource_endpoints:
                     server_ctx.logger.warning(
-                        "import_unsupported_resource_type",
-                        resource_type=resource_type_str,
+                        "import_unsupported_resource_type", resource_type=resource_type_str
                     )
                     continue
 
                 endpoint = resource_endpoints[resource_type_str]
                 resource_type = ResourceType(resource_type_str)
 
-                # Handle replace strategy: delete all existing resources first
-                if strategy == "replace":
-                    try:
-                        await _delete_existing_resources_for_replace(
-                            client,
-                            endpoint,
-                            continue_on_error,
-                            server_ctx.logger,
-                            resource_type_str,
-                        )
-                    except Exception as e:
-                        server_ctx.logger.error(
-                            "import_replace_fetch_error",
-                            resource_type=resource_type_str,
-                            error=str(e),
-                        )
-                        if not continue_on_error:
-                            raise
+                # Ensure resources is a list (type narrowing)
+                if not isinstance(resources, list):
+                    server_ctx.logger.warning(
+                        "import_invalid_resource_format", resource_type=resource_type_str
+                    )
+                    continue
 
-                # Import resources using BatchProcessor
-                items = [{"data": resource} for resource in resources]
-
-                # Configure batch processor
-                config = BatchProcessorConfig(
-                    batch_size=batch_size,
-                    continue_on_error=continue_on_error,
-                    dry_run=False,  # Already handled above
-                )
-                processor = BatchProcessor(config=config)
-
-                # Define process function for individual resource import
-                # Use default parameters to avoid closure variable issues (S1515)
-                async def process_resource_import(
-                    item: dict[str, Any],
-                    *,
-                    _endpoint: str = endpoint,
-                    _resource_type: ResourceType = resource_type,
-                ) -> BulkOperationItemResult:
-                    """Process a single resource import."""
-                    resource_data = item["data"]
-
-                    try:
-                        # Call NPM API to create resource
-                        created_resource = await client.post(
-                            _endpoint,
-                            json=resource_data,
-                        )
-
-                        # Create success result
-                        return BulkOperationItemResult(
-                            resource_id=created_resource.get("id", 0),
-                            resource_type=_resource_type,
-                            action="import",
-                            status=ItemStatus.SUCCESS,
-                            details={
-                                "created_id": created_resource.get("id"),
-                            },
-                        )
-                    except Exception as e:
-                        # Create error result
-                        return BulkOperationItemResult(
-                            resource_id=0,
-                            resource_type=_resource_type,
-                            action="import",
-                            status=ItemStatus.ERROR,
-                            error=str(e),
-                        )
-
-                # Process batch
-                bulk_result = await processor.process_batch(
-                    items=items,
-                    process_fn=process_resource_import,
-                    operation_type=OperationType.IMPORT_CONFIG,
-                    instance_name=instance_name,
+                type_results, type_success, type_fail = await _import_single_resource_type(
+                    client,
+                    resource_type,
+                    endpoint,
+                    resources,
+                    batch_size,
+                    continue_on_error,
+                    strategy,
+                    server_ctx.logger,
+                    instance_name,
                 )
 
-                # Accumulate results
-                results.extend(bulk_result.results)
-                successful_count += bulk_result.successful
-                failed_count += bulk_result.failed
+                results.extend(type_results)
+                successful_count += type_success
+                failed_count += type_fail
 
         # Calculate duration
         end_time = datetime.now(UTC)
@@ -1241,6 +1265,68 @@ async def import_config(
             error=str(e),
         )
         return {"success": False, "error": str(e)}
+
+
+async def _handle_delete_resources_operation(
+    ctx: MCPContext,
+    resource_type: str | None,
+    resource_ids: list[int] | None,
+    domain_pattern: str | None,
+    instance_name: str | None,
+    dry_run: bool,
+    batch_size: int,
+    continue_on_error: bool,
+) -> dict[str, Any]:
+    """Handle delete_resources operation with validation."""
+    if not resource_type:
+        return {
+            "success": False,
+            "error": "resource_type parameter required for delete_resources operation",
+        }
+    try:
+        rt = ResourceType(resource_type)
+    except ValueError:
+        return {"success": False, "error": f"Invalid resource_type: {resource_type}"}
+    return await delete_resources(
+        ctx=ctx,
+        resource_type=rt,
+        resource_ids=resource_ids,
+        domain_pattern=domain_pattern,
+        instance_name=instance_name,
+        dry_run=dry_run,
+        batch_size=batch_size,
+        continue_on_error=continue_on_error,
+    )
+
+
+async def _handle_export_config_operation(
+    ctx: MCPContext,
+    resource_types: list[str] | None,
+    resource_ids: list[int] | None,
+    format: str,
+    instance_name: str | None,
+    dry_run: bool,
+    continue_on_error: bool,
+) -> dict[str, Any]:
+    """Handle export_config operation with validation."""
+    if not resource_types:
+        return {
+            "success": False,
+            "error": "resource_types parameter required for export_config operation",
+        }
+    try:
+        rt_enums = [ResourceType(rt) for rt in resource_types]
+    except ValueError as e:
+        return {"success": False, "error": f"Invalid resource_type: {e!s}"}
+    return await export_config(
+        ctx=ctx,
+        resource_types=rt_enums,
+        resource_ids=resource_ids,
+        format=format,
+        instance_name=instance_name,
+        dry_run=dry_run,
+        continue_on_error=continue_on_error,
+    )
 
 
 def register_bulk_tools(server: Any) -> None:  # noqa: ANN401
@@ -1387,50 +1473,19 @@ def register_bulk_tools(server: Any) -> None:  # noqa: ANN401
                 continue_on_error=continue_on_error,
             )
         if operation == "delete_resources":
-            if not resource_type:
-                return {
-                    "success": False,
-                    "error": "resource_type parameter required for delete_resources operation",
-                }
-            try:
-                rt = ResourceType(resource_type)
-            except ValueError:
-                return {
-                    "success": False,
-                    "error": f"Invalid resource_type: {resource_type}",
-                }
-            return await delete_resources(
-                ctx=ctx,
-                resource_type=rt,
-                resource_ids=resource_ids,
-                domain_pattern=domain_pattern,
-                instance_name=instance_name,
-                dry_run=dry_run,
-                batch_size=batch_size,
-                continue_on_error=continue_on_error,
+            return await _handle_delete_resources_operation(
+                ctx,
+                resource_type,
+                resource_ids,
+                domain_pattern,
+                instance_name,
+                dry_run,
+                batch_size,
+                continue_on_error,
             )
         if operation == "export_config":
-            if not resource_types:
-                return {
-                    "success": False,
-                    "error": "resource_types parameter required for export_config operation",
-                }
-            # Convert string resource types to ResourceType enums
-            try:
-                rt_enums = [ResourceType(rt) for rt in resource_types]
-            except ValueError as e:
-                return {
-                    "success": False,
-                    "error": f"Invalid resource_type: {e!s}",
-                }
-            return await export_config(
-                ctx=ctx,
-                resource_types=rt_enums,
-                resource_ids=resource_ids,
-                format=format,
-                instance_name=instance_name,
-                dry_run=dry_run,
-                continue_on_error=continue_on_error,
+            return await _handle_export_config_operation(
+                ctx, resource_types, resource_ids, format, instance_name, dry_run, continue_on_error
             )
         if operation == "import_config":
             return await import_config(

@@ -135,6 +135,73 @@ def _parse_import_data(
     return {"error": "At least one of import_data, import_data_json, or import_data_yaml required"}
 
 
+def _filter_resources_for_deletion(
+    resources: list[dict[str, Any]],
+    domain_pattern: str | None,
+) -> list[int]:
+    """Filter resources by domain pattern and return matching IDs."""
+    result = []
+    for resource in resources:
+        if domain_pattern:
+            domain_names = resource.get("domain_names", [])
+            if not domain_names:
+                continue
+            if not any(domain_pattern in domain for domain in domain_names):
+                continue
+        result.append(resource["id"])
+    return result
+
+
+def _get_resource_type_endpoints() -> dict[str, str]:
+    """Get mapping of resource type strings to API endpoints."""
+    return {
+        "proxy_hosts": API_PROXY_HOSTS,
+        "certificates": API_CERTIFICATES,
+        "access_lists": API_ACCESS_LISTS,
+        "streams": API_STREAMS,
+        "redirections": API_REDIRECTIONS,
+        "dead_hosts": API_DEAD_HOSTS,
+        "users": API_USERS,
+    }
+
+
+def _get_enum_resource_endpoints() -> dict[ResourceType, str]:
+    """Get mapping of ResourceType enum to API endpoints."""
+    return {
+        ResourceType.PROXY_HOSTS: API_PROXY_HOSTS,
+        ResourceType.CERTIFICATES: API_CERTIFICATES,
+        ResourceType.ACCESS_LISTS: API_ACCESS_LISTS,
+        ResourceType.STREAMS: API_STREAMS,
+        ResourceType.REDIRECTIONS: API_REDIRECTIONS,
+        ResourceType.DEAD_HOSTS: API_DEAD_HOSTS,
+        ResourceType.USERS: API_USERS,
+    }
+
+
+def _expand_resource_types(resource_types: list[ResourceType]) -> list[ResourceType]:
+    """Expand ALL to individual resource types if present."""
+    if ResourceType.ALL in resource_types:
+        return [
+            ResourceType.PROXY_HOSTS,
+            ResourceType.CERTIFICATES,
+            ResourceType.ACCESS_LISTS,
+            ResourceType.STREAMS,
+            ResourceType.REDIRECTIONS,
+            ResourceType.DEAD_HOSTS,
+            ResourceType.USERS,
+        ]
+    return resource_types
+
+
+def _determine_bulk_status(successful_count: int, failed_count: int, total_items: int) -> str:
+    """Determine overall bulk operation status."""
+    if total_items == 0 or failed_count == 0:
+        return "completed"
+    if successful_count == 0:
+        return "failed"
+    return "partial"
+
+
 async def renew_certificates(
     ctx: MCPContext,
     cert_ids: list[int] | None = None,
@@ -543,30 +610,12 @@ async def delete_resources(
             }
 
         # Determine which resources to delete
-        target_resource_ids: list[int] = []
-
         if resource_ids is not None:
-            # Use explicit resource_ids
             target_resource_ids = resource_ids
         else:
-            # Fetch all resources and filter
+            # Fetch all resources and filter by domain pattern
             resources = await client.get(base_endpoint)
-
-            # Apply filters
-            for resource in resources:
-                # Filter by domain pattern (if resource has domain_names field)
-                if domain_pattern:
-                    domain_names = resource.get("domain_names", [])
-                    if domain_names and not any(
-                        domain_pattern in domain for domain in domain_names
-                    ):
-                        continue
-                    # If no domain_names field, skip resource
-                    if not domain_names:
-                        continue
-
-                # Resource passed all filters
-                target_resource_ids.append(resource["id"])
+            target_resource_ids = _filter_resources_for_deletion(resources, domain_pattern)
 
         # Create items list for BatchProcessor
         items = [{"id": resource_id} for resource_id in target_resource_ids]
@@ -726,33 +775,12 @@ async def export_config(
         # Start timing
         start_time = datetime.now(UTC)
 
-        # Expand ResourceType.ALL to all resource types
-        if ResourceType.ALL in resource_types:
-            resource_types_to_export = [
-                ResourceType.PROXY_HOSTS,
-                ResourceType.CERTIFICATES,
-                ResourceType.ACCESS_LISTS,
-                ResourceType.STREAMS,
-                ResourceType.REDIRECTIONS,
-                ResourceType.DEAD_HOSTS,
-                ResourceType.USERS,
-            ]
-        else:
-            resource_types_to_export = resource_types
+        # Expand ResourceType.ALL and get endpoint mappings
+        resource_types_to_export = _expand_resource_types(resource_types)
+        resource_endpoints = _get_enum_resource_endpoints()
 
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
-
-        # Map resource types to API endpoints
-        resource_endpoints = {
-            ResourceType.PROXY_HOSTS: API_PROXY_HOSTS,
-            ResourceType.CERTIFICATES: API_CERTIFICATES,
-            ResourceType.ACCESS_LISTS: API_ACCESS_LISTS,
-            ResourceType.STREAMS: API_STREAMS,
-            ResourceType.REDIRECTIONS: API_REDIRECTIONS,
-            ResourceType.DEAD_HOSTS: API_DEAD_HOSTS,
-            ResourceType.USERS: API_USERS,
-        }
 
         # Initialize export data and results
         export_data: dict[str, Any] = {}
@@ -852,12 +880,7 @@ async def export_config(
 
         # Determine overall status
         total_items = len(results)
-        if failed_count == 0:
-            status = "completed"
-        elif successful_count == 0:
-            status = "failed"
-        else:
-            status = "partial"
+        status = _determine_bulk_status(successful_count, failed_count, total_items)
 
         # Create BulkOperationResult
         from npm_mcp.models.bulk import BulkOperationResult
@@ -1001,15 +1024,7 @@ async def import_config(
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         # Map resource types to API endpoints
-        resource_endpoints = {
-            "proxy_hosts": API_PROXY_HOSTS,
-            "certificates": API_CERTIFICATES,
-            "access_lists": API_ACCESS_LISTS,
-            "streams": API_STREAMS,
-            "redirections": API_REDIRECTIONS,
-            "dead_hosts": API_DEAD_HOSTS,
-            "users": API_USERS,
-        }
+        resource_endpoints = _get_resource_type_endpoints()
 
         # Initialize results
         results: list[BulkOperationItemResult] = []
@@ -1141,12 +1156,7 @@ async def import_config(
 
         # Determine overall status
         total_items = len(results)
-        if total_items == 0 or failed_count == 0:
-            status = "completed"
-        elif successful_count == 0:
-            status = "failed"
-        else:
-            status = "partial"
+        status = _determine_bulk_status(successful_count, failed_count, total_items)
 
         # Create BulkOperationResult
         from npm_mcp.models.bulk import BulkOperationResult

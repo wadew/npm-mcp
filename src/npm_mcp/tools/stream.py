@@ -462,7 +462,7 @@ async def npm_manage_stream(
             return await _handle_create(client, server_ctx, body)
 
         # stream_id validated above for update/delete/enable/disable
-        assert stream_id is not None
+        assert stream_id is not None  # nosec B101 - type narrowing after validation
 
         if operation == "update":
             body = _build_update_body(

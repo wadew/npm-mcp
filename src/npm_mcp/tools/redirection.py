@@ -568,7 +568,7 @@ async def npm_manage_redirection(
             return await _handle_redir_create(client, server_ctx, body)
 
         # redirect_id validated above for update/delete
-        assert redirect_id is not None
+        assert redirect_id is not None  # nosec B101 - type narrowing after validation
 
         if operation == "update":
             body = _build_redir_update_body(
@@ -796,7 +796,7 @@ async def npm_manage_dead_host(
             return await _handle_dead_host_create(client, server_ctx, body)
 
         # host_id validated above for update/delete
-        assert host_id is not None
+        assert host_id is not None  # nosec B101 - type narrowing after validation
 
         if operation == "update":
             body = _build_dead_host_update_body(

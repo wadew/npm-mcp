@@ -305,7 +305,7 @@ async def npm_manage_access_list(
             return await _handle_create(client, server_ctx, data)
 
         # list_id validated above for update/delete
-        assert list_id is not None
+        assert list_id is not None  # nosec B101 - type narrowing after validation
 
         if operation == "update":
             data = _build_update_data(name, satisfy_any, pass_auth, items, clients)

@@ -453,9 +453,9 @@ async def npm_manage_user(
             if validation_error:
                 return validation_error
             # Type assertions - validated above
-            assert name is not None
-            assert email is not None
-            assert password is not None
+            assert name is not None  # nosec B101 - type narrowing after validation
+            assert email is not None  # nosec B101 - type narrowing after validation
+            assert password is not None  # nosec B101 - type narrowing after validation
             return await _handle_create_user(
                 client,
                 server_ctx,

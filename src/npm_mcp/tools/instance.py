@@ -257,7 +257,7 @@ async def npm_manage_instance(
             if validation_error:
                 return validation_error
             # host validated above
-            assert host is not None
+            assert host is not None  # nosec B101 - type narrowing after validation
             return await _handle_create(
                 server_ctx,
                 instance_name,

@@ -533,7 +533,7 @@ async def npm_manage_certificate(
             )
 
         # cert_id validated above for update/renew/delete operations
-        assert cert_id is not None
+        assert cert_id is not None  # nosec B101 - type narrowing after validation
 
         if operation == "update":
             return await _handle_update_cert(

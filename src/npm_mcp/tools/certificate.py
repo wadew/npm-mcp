@@ -57,6 +57,42 @@ def _is_expiring_soon(cert: dict[str, Any], threshold_date: datetime) -> bool:
     return expires_on is not None and expires_on < threshold_date
 
 
+def _filter_certs_by_provider(
+    certificates: list[dict[str, Any]],
+    provider: str | None,
+) -> list[dict[str, Any]]:
+    """Filter certificates by provider."""
+    if not provider:
+        return certificates
+    return [cert for cert in certificates if cert.get("provider") == provider]
+
+
+def _filter_certs_by_domain(
+    certificates: list[dict[str, Any]],
+    domain_filter: str | None,
+) -> list[dict[str, Any]]:
+    """Filter certificates by domain name substring match."""
+    if not domain_filter:
+        return certificates
+    domain_lower = domain_filter.lower()
+    return [
+        cert
+        for cert in certificates
+        if any(domain_lower in domain.lower() for domain in cert.get("domain_names", []))
+    ]
+
+
+def _filter_certs_expiring_soon(
+    certificates: list[dict[str, Any]],
+    expiring_soon: bool | None,
+    threshold_date: datetime,
+) -> list[dict[str, Any]]:
+    """Filter certificates by expiring soon status."""
+    if not expiring_soon:
+        return certificates
+    return [cert for cert in certificates if _is_expiring_soon(cert, threshold_date)]
+
+
 def _validate_create_params(
     provider: str | None,
     nice_name: str | None,
@@ -352,32 +388,20 @@ async def npm_list_certificates(
         # Track total before filtering
         total = len(certificates)
 
-        # Filter by provider if specified
-        if provider:
-            certificates = [cert for cert in certificates if cert.get("provider") == provider]
-
-        # Filter by domain if specified
-        if domain_filter:
-            certificates = [
-                cert
-                for cert in certificates
-                if any(
-                    domain_filter.lower() in domain.lower()
-                    for domain in cert.get("domain_names", [])
-                )
-            ]
-
-        # Calculate threshold date and expiring counts using helper
+        # Calculate threshold date for expiring soon calculations
         threshold_date = datetime.now(UTC) + timedelta(days=days_threshold or 30)
+
+        # Apply filters using helpers
+        certificates = _filter_certs_by_provider(certificates, provider)
+        certificates = _filter_certs_by_domain(certificates, domain_filter)
+
+        # Count expiring soon before final filter
         expiring_soon_count = sum(
             1 for cert in certificates if _is_expiring_soon(cert, threshold_date)
         )
 
-        # Filter by expiring soon if specified
-        if expiring_soon:
-            certificates = [
-                cert for cert in certificates if _is_expiring_soon(cert, threshold_date)
-            ]
+        # Apply expiring soon filter using helper
+        certificates = _filter_certs_expiring_soon(certificates, expiring_soon, threshold_date)
 
         server_ctx.logger.info(
             "tool_success",

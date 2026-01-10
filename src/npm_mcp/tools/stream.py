@@ -37,6 +37,30 @@ def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
 # =============================================================================
 
 
+def _filter_streams_by_protocol(
+    streams: list[dict[str, Any]],
+    protocol: str | None,
+) -> list[dict[str, Any]]:
+    """Filter streams by protocol type."""
+    if not protocol:
+        return streams
+    if protocol == "tcp":
+        return [s for s in streams if s.get("tcp_forwarding", False)]
+    if protocol == "udp":
+        return [s for s in streams if s.get("udp_forwarding", False)]
+    return streams
+
+
+def _filter_enabled_streams(
+    streams: list[dict[str, Any]],
+    enabled_only: bool,
+) -> list[dict[str, Any]]:
+    """Filter streams by enabled status."""
+    if not enabled_only:
+        return streams
+    return [s for s in streams if s.get("enabled", False)]
+
+
 def _validate_port(port: int | None, param_name: str) -> StreamResult | None:
     """Validate port is in valid range. Returns error dict or None if valid."""
     if port is not None and (port < 1 or port > 65535):
@@ -283,16 +307,9 @@ async def npm_list_streams(
         # Store total before filtering
         total = len(streams)
 
-        # Apply protocol filter if specified
-        if protocol:
-            if protocol == "tcp":
-                streams = [s for s in streams if s.get("tcp_forwarding", False)]
-            elif protocol == "udp":
-                streams = [s for s in streams if s.get("udp_forwarding", False)]
-
-        # Apply enabled_only filter if specified
-        if enabled_only:
-            streams = [s for s in streams if s.get("enabled", False)]
+        # Apply filters using helpers
+        streams = _filter_streams_by_protocol(streams, protocol)
+        streams = _filter_enabled_streams(streams, enabled_only)
 
         # Count enabled streams in final result
         enabled_count = sum(1 for s in streams if s.get("enabled", False))

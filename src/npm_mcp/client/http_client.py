@@ -50,6 +50,72 @@ def _should_retry_on_http_error(exception: BaseException) -> bool:
     return False
 
 
+def _log_http_error(
+    exc: httpx.HTTPStatusError,
+    method: str,
+    url: str,
+    max_retries: int,
+) -> None:
+    """Log HTTP error based on status code."""
+    status_code = exc.response.status_code
+    if status_code < 500:
+        logger.warning(
+            "http_request_client_error",
+            method=method,
+            url=url,
+            status_code=status_code,
+        )
+    else:
+        logger.error(
+            "http_request_server_error_after_retries",
+            method=method,
+            url=url,
+            status_code=status_code,
+            max_retries=max_retries,
+        )
+
+
+def _log_network_error(
+    exc: httpx.ConnectError | httpx.TimeoutException | httpx.NetworkError,
+    method: str,
+    url: str,
+    max_retries: int,
+) -> None:
+    """Log network error after retries exhausted."""
+    logger.error(
+        "http_request_failed_after_retries",
+        method=method,
+        url=url,
+        error=str(exc),
+        max_retries=max_retries,
+    )
+
+
+def _handle_retry_failure(
+    retry_error: RetryError,
+    method: str,
+    url: str,
+    max_retries: int,
+) -> None:
+    """Handle retry failure by extracting and re-raising original exception."""
+    if not retry_error.last_attempt.failed:
+        raise retry_error
+
+    original = retry_error.last_attempt.exception()
+    if not isinstance(original, BaseException):
+        raise retry_error
+
+    if isinstance(original, httpx.HTTPStatusError):
+        _log_http_error(original, method, url, max_retries)
+        raise original from retry_error
+
+    if isinstance(original, (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError)):
+        _log_network_error(original, method, url, max_retries)
+        raise original from retry_error
+
+    raise original from retry_error
+
+
 class HTTPClient:
     """Async HTTP client with retry logic and connection pooling.
 
@@ -132,31 +198,13 @@ class HTTPClient:
             httpx.TimeoutException: If request times out after all retries.
             RetryError: If max retries exceeded for retryable errors.
         """
-        # Override timeout if specified in kwargs
         if "timeout" in kwargs:
             kwargs["timeout"] = httpx.Timeout(kwargs["timeout"])
 
-        # Configure retry logic with custom predicate
-        def should_retry(exception: BaseException) -> bool:
-            """Determine if an exception should trigger a retry."""
-            # Retry on connection, timeout, and network errors
-            if isinstance(
-                exception,
-                (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError),
-            ):
-                return True
-            # Retry on 5xx server errors
-            if isinstance(exception, httpx.HTTPStatusError):
-                return exception.response.status_code >= 500
-            return False
-
         retry_logic = AsyncRetrying(
             stop=stop_after_attempt(self.max_retries),
-            wait=wait_exponential(
-                min=self.retry_min_wait,
-                max=self.retry_max_wait,
-            ),
-            retry=retry_if_exception(should_retry),
+            wait=wait_exponential(min=self.retry_min_wait, max=self.retry_max_wait),
+            retry=retry_if_exception(_should_retry_on_http_error),
         )
 
         try:
@@ -168,79 +216,25 @@ class HTTPClient:
                         url=url,
                         attempt=attempt.retry_state.attempt_number,
                     )
-
                     response = await self._client.request(method, url, **kwargs)
-
-                    # Raise exception for HTTP errors (4xx, 5xx)
                     response.raise_for_status()
-
                     logger.debug(
                         "http_request_success",
                         method=method,
                         url=url,
                         status_code=response.status_code,
                     )
-
                     return response
 
         except RetryError as e:
-            # Extract the original exception from RetryError
-            if e.last_attempt.failed:
-                original_exception = e.last_attempt.exception()
-                if not isinstance(original_exception, BaseException):
-                    # This should never happen, but satisfy mypy
-                    raise e
-
-                # Handle different exception types
-                if isinstance(original_exception, httpx.HTTPStatusError):
-                    if original_exception.response.status_code < 500:
-                        logger.warning(
-                            "http_request_client_error",
-                            method=method,
-                            url=url,
-                            status_code=original_exception.response.status_code,
-                        )
-                    else:
-                        logger.error(
-                            "http_request_server_error_after_retries",
-                            method=method,
-                            url=url,
-                            status_code=original_exception.response.status_code,
-                            max_retries=self.max_retries,
-                        )
-                    raise original_exception from e
-
-                if isinstance(
-                    original_exception,
-                    (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError),
-                ):
-                    logger.error(
-                        "http_request_failed_after_retries",
-                        method=method,
-                        url=url,
-                        error=str(original_exception),
-                        max_retries=self.max_retries,
-                    )
-                    raise original_exception from e
-
-                # For any other exception
-                raise original_exception from e
-
-            # If we get here, last_attempt didn't fail (shouldn't happen)
-            raise e
+            _handle_retry_failure(e, method, url, self.max_retries)
 
         except httpx.HTTPStatusError as e:
-            # For 4xx errors that shouldn't be retried
             if e.response.status_code < 500:
-                logger.warning(
-                    "http_request_client_error",
-                    method=method,
-                    url=url,
-                    status_code=e.response.status_code,
-                )
+                _log_http_error(e, method, url, self.max_retries)
             raise
 
-        # This line should never be reached, but satisfies mypy
+        # Unreachable but satisfies mypy
         msg = "Unreachable code"
         raise RuntimeError(msg)  # pragma: no cover
 
@@ -249,7 +243,6 @@ class HTTPClient:
         url: str,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        timeout: int | None = None,
         **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a GET request.
@@ -258,8 +251,7 @@ class HTTPClient:
             url: The URL to request.
             params: Query parameters to include.
             headers: HTTP headers to include.
-            timeout: Optional timeout override for this request.
-            **kwargs: Additional arguments to pass to httpx.
+            **kwargs: Additional arguments to pass to httpx (including timeout).
 
         Returns:
             httpx.Response object.
@@ -269,8 +261,6 @@ class HTTPClient:
             request_kwargs["params"] = params
         if headers is not None:
             request_kwargs["headers"] = headers
-        if timeout is not None:
-            request_kwargs["timeout"] = timeout
 
         return await self._request_with_retry("GET", url, **request_kwargs)
 
@@ -279,7 +269,6 @@ class HTTPClient:
         url: str,
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        timeout: int | None = None,
         **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a POST request.
@@ -288,8 +277,7 @@ class HTTPClient:
             url: The URL to request.
             json: JSON data to send in request body.
             headers: HTTP headers to include.
-            timeout: Optional timeout override for this request.
-            **kwargs: Additional arguments to pass to httpx.
+            **kwargs: Additional arguments to pass to httpx (including timeout).
 
         Returns:
             httpx.Response object.
@@ -299,8 +287,6 @@ class HTTPClient:
             request_kwargs["json"] = json
         if headers is not None:
             request_kwargs["headers"] = headers
-        if timeout is not None:
-            request_kwargs["timeout"] = timeout
 
         return await self._request_with_retry("POST", url, **request_kwargs)
 
@@ -309,7 +295,6 @@ class HTTPClient:
         url: str,
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        timeout: int | None = None,
         **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a PUT request.
@@ -318,8 +303,7 @@ class HTTPClient:
             url: The URL to request.
             json: JSON data to send in request body.
             headers: HTTP headers to include.
-            timeout: Optional timeout override for this request.
-            **kwargs: Additional arguments to pass to httpx.
+            **kwargs: Additional arguments to pass to httpx (including timeout).
 
         Returns:
             httpx.Response object.
@@ -329,8 +313,6 @@ class HTTPClient:
             request_kwargs["json"] = json
         if headers is not None:
             request_kwargs["headers"] = headers
-        if timeout is not None:
-            request_kwargs["timeout"] = timeout
 
         return await self._request_with_retry("PUT", url, **request_kwargs)
 
@@ -338,7 +320,6 @@ class HTTPClient:
         self,
         url: str,
         headers: dict[str, str] | None = None,
-        timeout: int | None = None,
         **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a DELETE request.
@@ -346,8 +327,7 @@ class HTTPClient:
         Args:
             url: The URL to request.
             headers: HTTP headers to include.
-            timeout: Optional timeout override for this request.
-            **kwargs: Additional arguments to pass to httpx.
+            **kwargs: Additional arguments to pass to httpx (including timeout).
 
         Returns:
             httpx.Response object.
@@ -355,8 +335,6 @@ class HTTPClient:
         request_kwargs = kwargs.copy()
         if headers is not None:
             request_kwargs["headers"] = headers
-        if timeout is not None:
-            request_kwargs["timeout"] = timeout
 
         return await self._request_with_retry("DELETE", url, **request_kwargs)
 
@@ -365,7 +343,6 @@ class HTTPClient:
         url: str,
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        timeout: int | None = None,
         **kwargs: Any,  # noqa: ANN401
     ) -> httpx.Response:
         """Make a PATCH request.
@@ -374,8 +351,7 @@ class HTTPClient:
             url: The URL to request.
             json: JSON data to send in request body.
             headers: HTTP headers to include.
-            timeout: Optional timeout override for this request.
-            **kwargs: Additional arguments to pass to httpx.
+            **kwargs: Additional arguments to pass to httpx (including timeout).
 
         Returns:
             httpx.Response object.
@@ -385,8 +361,6 @@ class HTTPClient:
             request_kwargs["json"] = json
         if headers is not None:
             request_kwargs["headers"] = headers
-        if timeout is not None:
-            request_kwargs["timeout"] = timeout
 
         return await self._request_with_retry("PATCH", url, **request_kwargs)
 

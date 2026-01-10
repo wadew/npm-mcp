@@ -85,6 +85,46 @@ class NPMClient:
 
         return {"Authorization": f"Bearer {token}"}
 
+    async def _dispatch_request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        **kwargs: Any,  # noqa: ANN401
+    ) -> httpx.Response:
+        """Dispatch HTTP request to appropriate client method."""
+        if method == "GET":
+            return await self._http_client.get(url, headers=headers, **kwargs)
+        if method == "POST":
+            return await self._http_client.post(url, headers=headers, **kwargs)
+        if method == "PUT":
+            return await self._http_client.put(url, headers=headers, **kwargs)
+        if method == "DELETE":
+            return await self._http_client.delete(url, headers=headers, **kwargs)
+        if method == "PATCH":
+            return await self._http_client.patch(url, headers=headers, **kwargs)
+        msg = f"Unsupported HTTP method: {method}"
+        raise ValueError(msg)
+
+    async def _handle_401_retry(
+        self,
+        method: str,
+        url: str,
+        endpoint: str,
+        headers: dict[str, str],
+        **kwargs: Any,  # noqa: ANN401
+    ) -> httpx.Response:
+        """Handle 401 by re-authenticating and retrying once."""
+        logger.info(
+            "npm_client_401_reauthenticating",
+            instance_name=self.instance_config.name,
+            endpoint=endpoint,
+        )
+        await self.auth_manager.authenticate(self.instance_config.name)
+        auth_headers = await self._get_auth_headers()
+        headers.update(auth_headers)
+        return await self._dispatch_request(method, url, headers, **kwargs)
+
     async def _request_with_auth(
         self,
         method: str,
@@ -109,65 +149,16 @@ class NPMClient:
             httpx.ConnectError: For connection errors.
             httpx.TimeoutException: For timeout errors.
         """
-        # Build full URL
         url = f"{self.base_url}{endpoint}"
-
-        # Get authentication headers
         auth_headers = await self._get_auth_headers()
-
-        # Merge with any custom headers
         headers = kwargs.pop("headers", {})
         headers.update(auth_headers)
 
         try:
-            # Make the request
-            if method == "GET":
-                response = await self._http_client.get(url, headers=headers, **kwargs)
-            elif method == "POST":
-                response = await self._http_client.post(url, headers=headers, **kwargs)
-            elif method == "PUT":
-                response = await self._http_client.put(url, headers=headers, **kwargs)
-            elif method == "DELETE":
-                response = await self._http_client.delete(url, headers=headers, **kwargs)
-            elif method == "PATCH":
-                response = await self._http_client.patch(url, headers=headers, **kwargs)
-            else:
-                msg = f"Unsupported HTTP method: {method}"
-                raise ValueError(msg)
-
-            return response
-
+            return await self._dispatch_request(method, url, headers, **kwargs)
         except httpx.HTTPStatusError as e:
-            # Handle 401 Unauthorized by re-authenticating and retrying
             if e.response.status_code == 401:
-                logger.info(
-                    "npm_client_401_reauthenticating",
-                    instance_name=self.instance_config.name,
-                    endpoint=endpoint,
-                )
-
-                # Force re-authentication
-                await self.auth_manager.authenticate(self.instance_config.name)
-
-                # Get new auth headers
-                auth_headers = await self._get_auth_headers()
-                headers.update(auth_headers)
-
-                # Retry the request once with new token
-                if method == "GET":
-                    response = await self._http_client.get(url, headers=headers, **kwargs)
-                elif method == "POST":
-                    response = await self._http_client.post(url, headers=headers, **kwargs)
-                elif method == "PUT":
-                    response = await self._http_client.put(url, headers=headers, **kwargs)
-                elif method == "DELETE":
-                    response = await self._http_client.delete(url, headers=headers, **kwargs)
-                elif method == "PATCH":
-                    response = await self._http_client.patch(url, headers=headers, **kwargs)
-
-                return response
-
-            # For other HTTP errors, re-raise
+                return await self._handle_401_retry(method, url, endpoint, headers, **kwargs)
             raise
 
     async def get(

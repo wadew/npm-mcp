@@ -9,15 +9,19 @@ This module provides 3 MCP tools for managing proxy hosts:
 All tools follow FastMCP patterns with ServerContext injection and structured error handling.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from npm_mcp.constants import API_PROXY_HOSTS
 from npm_mcp.types import MCPContext
 
 # Constants
 MAX_PORT_NUMBER = 65535
+
+# Type alias for proxy host operation results
+ProxyHostResult: TypeAlias = dict[str, Any]
 
 
 def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
@@ -31,6 +35,338 @@ def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
         ServerContext with config, instance_manager, auth_manager, logger
     """
     return ctx.request_context.lifespan_context
+
+
+# =============================================================================
+# Helper Functions for Proxy Host Operations
+# =============================================================================
+
+
+def _validate_create_params(
+    domain_names: list[str] | None,
+    forward_scheme: str | None,
+    forward_host: str | None,
+    forward_port: int | None,
+) -> ProxyHostResult | None:
+    """Validate required parameters for create operation. Returns error dict or None."""
+    if not domain_names:
+        return {"success": False, "error": "domain_names is required for create operation"}
+    if not forward_scheme:
+        return {"success": False, "error": "forward_scheme is required for create operation"}
+    if not forward_host:
+        return {"success": False, "error": "forward_host is required for create operation"}
+    if not forward_port:
+        return {"success": False, "error": "forward_port is required for create operation"}
+    if forward_port < 1 or forward_port > MAX_PORT_NUMBER:
+        return {"success": False, "error": "forward_port must be between 1 and 65535"}
+    if forward_scheme not in ["http", "https"]:
+        return {"success": False, "error": "forward_scheme must be 'http' or 'https'"}
+    return None
+
+
+def _build_create_payload(
+    domain_names: list[str],
+    forward_scheme: str,
+    forward_host: str,
+    forward_port: int,
+    *,
+    certificate_id: int | None = None,
+    force_ssl: bool | None = None,
+    hsts_enabled: bool | None = None,
+    hsts_subdomains: bool | None = None,
+    http2_support: bool | None = None,
+    websocket_support: bool | None = None,
+    block_exploits: bool | None = None,
+    caching_enabled: bool | None = None,
+    access_list_id: int | None = None,
+    advanced_config: str | None = None,
+    locations: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build request payload for create operation."""
+    payload: dict[str, Any] = {
+        "domain_names": domain_names,
+        "forward_scheme": forward_scheme,
+        "forward_host": forward_host,
+        "forward_port": forward_port,
+    }
+
+    # Map of parameter names to payload keys
+    optional_fields = [
+        (certificate_id, "certificate_id"),
+        (force_ssl, "ssl_forced"),
+        (hsts_enabled, "hsts_enabled"),
+        (hsts_subdomains, "hsts_subdomains"),
+        (http2_support, "http2_support"),
+        (websocket_support, "allow_websocket_upgrade"),
+        (block_exploits, "block_exploits"),
+        (caching_enabled, "caching_enabled"),
+        (access_list_id, "access_list_id"),
+        (advanced_config, "advanced_config"),
+        (locations, "locations"),
+    ]
+
+    for value, key in optional_fields:
+        if value is not None:
+            payload[key] = value
+
+    return payload
+
+
+def _validate_update_params(
+    forward_scheme: str | None,
+    forward_port: int | None,
+) -> ProxyHostResult | None:
+    """Validate optional parameters for update operation. Returns error dict or None."""
+    if forward_scheme is not None and forward_scheme not in ["http", "https"]:
+        return {"success": False, "error": "forward_scheme must be 'http' or 'https'"}
+    if forward_port is not None and (forward_port < 1 or forward_port > MAX_PORT_NUMBER):
+        return {"success": False, "error": "forward_port must be between 1 and 65535"}
+    return None
+
+
+def _build_update_payload(
+    current_host: dict[str, Any],
+    *,
+    domain_names: list[str] | None = None,
+    forward_scheme: str | None = None,
+    forward_host: str | None = None,
+    forward_port: int | None = None,
+    certificate_id: int | None = None,
+    force_ssl: bool | None = None,
+    hsts_enabled: bool | None = None,
+    hsts_subdomains: bool | None = None,
+    http2_support: bool | None = None,
+    websocket_support: bool | None = None,
+    block_exploits: bool | None = None,
+    caching_enabled: bool | None = None,
+    access_list_id: int | None = None,
+    advanced_config: str | None = None,
+    locations: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build request payload for update operation, merging with current host data."""
+    # Start with current values (exclude read-only fields)
+    payload: dict[str, Any] = {
+        "domain_names": current_host.get("domain_names"),
+        "forward_scheme": current_host.get("forward_scheme"),
+        "forward_host": current_host.get("forward_host"),
+        "forward_port": current_host.get("forward_port"),
+        "certificate_id": current_host.get("certificate_id"),
+        "ssl_forced": current_host.get("ssl_forced"),
+        "hsts_enabled": current_host.get("hsts_enabled"),
+        "hsts_subdomains": current_host.get("hsts_subdomains"),
+        "http2_support": current_host.get("http2_support"),
+        "allow_websocket_upgrade": current_host.get("allow_websocket_upgrade"),
+        "block_exploits": current_host.get("block_exploits"),
+        "caching_enabled": current_host.get("caching_enabled"),
+        "access_list_id": current_host.get("access_list_id"),
+        "advanced_config": current_host.get("advanced_config"),
+        "enabled": current_host.get("enabled"),
+    }
+
+    if current_host.get("locations") is not None:
+        payload["locations"] = current_host.get("locations")
+
+    # Apply updates - map of (new_value, payload_key) pairs
+    updates = [
+        (domain_names, "domain_names"),
+        (forward_scheme, "forward_scheme"),
+        (forward_host, "forward_host"),
+        (forward_port, "forward_port"),
+        (certificate_id, "certificate_id"),
+        (force_ssl, "ssl_forced"),
+        (hsts_enabled, "hsts_enabled"),
+        (hsts_subdomains, "hsts_subdomains"),
+        (http2_support, "http2_support"),
+        (websocket_support, "allow_websocket_upgrade"),
+        (block_exploits, "block_exploits"),
+        (caching_enabled, "caching_enabled"),
+        (access_list_id, "access_list_id"),
+        (advanced_config, "advanced_config"),
+        (locations, "locations"),
+    ]
+
+    for value, key in updates:
+        if value is not None:
+            payload[key] = value
+
+    return payload
+
+
+async def _handle_create(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    *,
+    domain_names: list[str] | None,
+    forward_scheme: str | None,
+    forward_host: str | None,
+    forward_port: int | None,
+    certificate_id: int | None,
+    force_ssl: bool | None,
+    hsts_enabled: bool | None,
+    hsts_subdomains: bool | None,
+    http2_support: bool | None,
+    websocket_support: bool | None,
+    block_exploits: bool | None,
+    caching_enabled: bool | None,
+    access_list_id: int | None,
+    advanced_config: str | None,
+    locations: list[dict[str, Any]] | None,
+) -> ProxyHostResult:
+    """Handle create operation for proxy host."""
+    # Validate parameters
+    validation_error = _validate_create_params(
+        domain_names, forward_scheme, forward_host, forward_port
+    )
+    if validation_error:
+        return validation_error
+
+    # Build and send request (params validated, so we can assert non-None)
+    payload = _build_create_payload(
+        domain_names,  # type: ignore[arg-type]
+        forward_scheme,  # type: ignore[arg-type]
+        forward_host,  # type: ignore[arg-type]
+        forward_port,  # type: ignore[arg-type]
+        certificate_id=certificate_id,
+        force_ssl=force_ssl,
+        hsts_enabled=hsts_enabled,
+        hsts_subdomains=hsts_subdomains,
+        http2_support=http2_support,
+        websocket_support=websocket_support,
+        block_exploits=block_exploits,
+        caching_enabled=caching_enabled,
+        access_list_id=access_list_id,
+        advanced_config=advanced_config,
+        locations=locations,
+    )
+
+    raw_response = await client.post(API_PROXY_HOSTS, json=payload)
+    response = raw_response.json()
+
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_proxy_host",
+        operation="create",
+        host_id=response.get("id"),
+    )
+
+    return {"success": True, "operation": "create", "proxy_host": response}
+
+
+async def _handle_update(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    host_id: int,
+    *,
+    domain_names: list[str] | None,
+    forward_scheme: str | None,
+    forward_host: str | None,
+    forward_port: int | None,
+    certificate_id: int | None,
+    force_ssl: bool | None,
+    hsts_enabled: bool | None,
+    hsts_subdomains: bool | None,
+    http2_support: bool | None,
+    websocket_support: bool | None,
+    block_exploits: bool | None,
+    caching_enabled: bool | None,
+    access_list_id: int | None,
+    advanced_config: str | None,
+    locations: list[dict[str, Any]] | None,
+) -> ProxyHostResult:
+    """Handle update operation for proxy host."""
+    # Validate optional parameters
+    validation_error = _validate_update_params(forward_scheme, forward_port)
+    if validation_error:
+        return validation_error
+
+    # Fetch current host data
+    raw_current = await client.get(f"{API_PROXY_HOSTS}/{host_id}")
+    current_host = raw_current.json()
+
+    # Build and send request
+    payload = _build_update_payload(
+        current_host,
+        domain_names=domain_names,
+        forward_scheme=forward_scheme,
+        forward_host=forward_host,
+        forward_port=forward_port,
+        certificate_id=certificate_id,
+        force_ssl=force_ssl,
+        hsts_enabled=hsts_enabled,
+        hsts_subdomains=hsts_subdomains,
+        http2_support=http2_support,
+        websocket_support=websocket_support,
+        block_exploits=block_exploits,
+        caching_enabled=caching_enabled,
+        access_list_id=access_list_id,
+        advanced_config=advanced_config,
+        locations=locations,
+    )
+
+    raw_response = await client.put(f"{API_PROXY_HOSTS}/{host_id}", json=payload)
+    response = raw_response.json()
+
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_proxy_host",
+        operation="update",
+        host_id=host_id,
+    )
+
+    return {"success": True, "operation": "update", "proxy_host": response}
+
+
+async def _handle_delete(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    host_id: int,
+) -> ProxyHostResult:
+    """Handle delete operation for proxy host."""
+    await client.delete(f"{API_PROXY_HOSTS}/{host_id}")
+
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_proxy_host",
+        operation="delete",
+        host_id=host_id,
+    )
+
+    return {
+        "success": True,
+        "operation": "delete",
+        "message": f"Proxy host {host_id} deleted successfully",
+    }
+
+
+async def _handle_toggle_enabled(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    host_id: int,
+    *,
+    enable: bool,
+) -> ProxyHostResult:
+    """Handle enable/disable operation for proxy host."""
+    operation = "enable" if enable else "disable"
+
+    raw_current = await client.get(f"{API_PROXY_HOSTS}/{host_id}")
+    current_host = raw_current.json()
+    current_host["enabled"] = enable
+    raw_response = await client.put(f"{API_PROXY_HOSTS}/{host_id}", json=current_host)
+    response = raw_response.json()
+
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_proxy_host",
+        operation=operation,
+        host_id=host_id,
+    )
+
+    return {"success": True, "operation": operation, "proxy_host": response}
+
+
+# =============================================================================
+# MCP Tools
+# =============================================================================
 
 
 async def npm_list_proxy_hosts(
@@ -86,7 +422,7 @@ async def npm_list_proxy_hosts(
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         # Fetch all proxy hosts from NPM API
-        raw_response = await client.get("/api/nginx/proxy-hosts")
+        raw_response = await client.get(API_PROXY_HOSTS)
         response = raw_response.json()
 
         # Apply filters
@@ -187,11 +523,11 @@ async def npm_get_proxy_host(
         # Fetch proxy host details
         if host_id:
             # Get by ID
-            raw_response = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
+            raw_response = await client.get(f"{API_PROXY_HOSTS}/{host_id}")
             proxy_host = raw_response.json()
         else:
             # Get by domain name - fetch all hosts and filter
-            raw_all_hosts = await client.get("/api/nginx/proxy-hosts")
+            raw_all_hosts = await client.get(API_PROXY_HOSTS)
             all_hosts = raw_all_hosts.json()
             domain_lower = domain_name.lower() if domain_name else ""
             matching_hosts = [
@@ -330,281 +666,65 @@ async def npm_manage_proxy_host(
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
-        # ====================================================================
-        # CREATE OPERATION
-        # ====================================================================
+        # Route to appropriate handler based on operation
         if operation == "create":
-            # Validate required parameters
-            if not domain_names:
-                return {
-                    "success": False,
-                    "error": "domain_names is required for create operation",
-                }
-            if not forward_scheme:
-                return {
-                    "success": False,
-                    "error": "forward_scheme is required for create operation",
-                }
-            if not forward_host:
-                return {
-                    "success": False,
-                    "error": "forward_host is required for create operation",
-                }
-            if not forward_port:
-                return {
-                    "success": False,
-                    "error": "forward_port is required for create operation",
-                }
-
-            # Validate port range
-            if forward_port < 1 or forward_port > MAX_PORT_NUMBER:
-                return {
-                    "success": False,
-                    "error": "forward_port must be between 1 and 65535",
-                }
-
-            # Validate forward_scheme
-            if forward_scheme not in ["http", "https"]:
-                return {
-                    "success": False,
-                    "error": "forward_scheme must be 'http' or 'https'",
-                }
-
-            # Build request payload
-            payload = {
-                "domain_names": domain_names,
-                "forward_scheme": forward_scheme,
-                "forward_host": forward_host,
-                "forward_port": forward_port,
-            }
-
-            # Add optional fields
-            if certificate_id is not None:
-                payload["certificate_id"] = certificate_id
-            if force_ssl is not None:
-                payload["ssl_forced"] = force_ssl
-            if hsts_enabled is not None:
-                payload["hsts_enabled"] = hsts_enabled
-            if hsts_subdomains is not None:
-                payload["hsts_subdomains"] = hsts_subdomains
-            if http2_support is not None:
-                payload["http2_support"] = http2_support
-            if websocket_support is not None:
-                payload["allow_websocket_upgrade"] = websocket_support
-            if block_exploits is not None:
-                payload["block_exploits"] = block_exploits
-            if caching_enabled is not None:
-                payload["caching_enabled"] = caching_enabled
-            if access_list_id is not None:
-                payload["access_list_id"] = access_list_id
-            if advanced_config is not None:
-                payload["advanced_config"] = advanced_config
-            if locations is not None:
-                payload["locations"] = locations
-
-            # Create proxy host
-            raw_response = await client.post("/api/nginx/proxy-hosts", json=payload)
-            response = raw_response.json()
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_proxy_host",
-                operation="create",
-                host_id=response.get("id"),
+            return await _handle_create(
+                client,
+                server_ctx,
+                domain_names=domain_names,
+                forward_scheme=forward_scheme,
+                forward_host=forward_host,
+                forward_port=forward_port,
+                certificate_id=certificate_id,
+                force_ssl=force_ssl,
+                hsts_enabled=hsts_enabled,
+                hsts_subdomains=hsts_subdomains,
+                http2_support=http2_support,
+                websocket_support=websocket_support,
+                block_exploits=block_exploits,
+                caching_enabled=caching_enabled,
+                access_list_id=access_list_id,
+                advanced_config=advanced_config,
+                locations=locations,
             )
 
+        # Operations requiring host_id
+        if not host_id:
             return {
-                "success": True,
-                "operation": "create",
-                "proxy_host": response,
+                "success": False,
+                "error": f"host_id is required for {operation} operation",
             }
 
-        # ====================================================================
-        # UPDATE OPERATION
-        # ====================================================================
         if operation == "update":
-            # Validate required parameters
-            if not host_id:
-                return {
-                    "success": False,
-                    "error": "host_id is required for update operation",
-                }
-
-            # Fetch current proxy host data
-            raw_current = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
-            current_host = raw_current.json()
-
-            # Build update payload with only writable fields (exclude read-only fields)
-            # Read-only fields: id, created_on, modified_on, owner_user_id, meta
-            payload = {
-                "domain_names": current_host.get("domain_names"),
-                "forward_scheme": current_host.get("forward_scheme"),
-                "forward_host": current_host.get("forward_host"),
-                "forward_port": current_host.get("forward_port"),
-                "certificate_id": current_host.get("certificate_id"),
-                "ssl_forced": current_host.get("ssl_forced"),
-                "hsts_enabled": current_host.get("hsts_enabled"),
-                "hsts_subdomains": current_host.get("hsts_subdomains"),
-                "http2_support": current_host.get("http2_support"),
-                "allow_websocket_upgrade": current_host.get("allow_websocket_upgrade"),
-                "block_exploits": current_host.get("block_exploits"),
-                "caching_enabled": current_host.get("caching_enabled"),
-                "access_list_id": current_host.get("access_list_id"),
-                "advanced_config": current_host.get("advanced_config"),
-                "enabled": current_host.get("enabled"),
-            }
-
-            # Only include locations if it's not None
-            if current_host.get("locations") is not None:
-                payload["locations"] = current_host.get("locations")
-
-            # Update fields if provided
-            if domain_names is not None:
-                payload["domain_names"] = domain_names
-            if forward_scheme is not None:
-                if forward_scheme not in ["http", "https"]:
-                    return {
-                        "success": False,
-                        "error": "forward_scheme must be 'http' or 'https'",
-                    }
-                payload["forward_scheme"] = forward_scheme
-            if forward_host is not None:
-                payload["forward_host"] = forward_host
-            if forward_port is not None:
-                if forward_port < 1 or forward_port > MAX_PORT_NUMBER:
-                    return {
-                        "success": False,
-                        "error": "forward_port must be between 1 and 65535",
-                    }
-                payload["forward_port"] = forward_port
-            if certificate_id is not None:
-                payload["certificate_id"] = certificate_id
-            if force_ssl is not None:
-                payload["ssl_forced"] = force_ssl
-            if hsts_enabled is not None:
-                payload["hsts_enabled"] = hsts_enabled
-            if hsts_subdomains is not None:
-                payload["hsts_subdomains"] = hsts_subdomains
-            if http2_support is not None:
-                payload["http2_support"] = http2_support
-            if websocket_support is not None:
-                payload["allow_websocket_upgrade"] = websocket_support
-            if block_exploits is not None:
-                payload["block_exploits"] = block_exploits
-            if caching_enabled is not None:
-                payload["caching_enabled"] = caching_enabled
-            if access_list_id is not None:
-                payload["access_list_id"] = access_list_id
-            if advanced_config is not None:
-                payload["advanced_config"] = advanced_config
-            if locations is not None:
-                payload["locations"] = locations
-
-            # Update proxy host
-            raw_response = await client.put(f"/api/nginx/proxy-hosts/{host_id}", json=payload)
-            response = raw_response.json()
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_proxy_host",
-                operation="update",
-                host_id=host_id,
+            return await _handle_update(
+                client,
+                server_ctx,
+                host_id,
+                domain_names=domain_names,
+                forward_scheme=forward_scheme,
+                forward_host=forward_host,
+                forward_port=forward_port,
+                certificate_id=certificate_id,
+                force_ssl=force_ssl,
+                hsts_enabled=hsts_enabled,
+                hsts_subdomains=hsts_subdomains,
+                http2_support=http2_support,
+                websocket_support=websocket_support,
+                block_exploits=block_exploits,
+                caching_enabled=caching_enabled,
+                access_list_id=access_list_id,
+                advanced_config=advanced_config,
+                locations=locations,
             )
 
-            return {
-                "success": True,
-                "operation": "update",
-                "proxy_host": response,
-            }
-
-        # ====================================================================
-        # DELETE OPERATION
-        # ====================================================================
         if operation == "delete":
-            # Validate required parameters
-            if not host_id:
-                return {
-                    "success": False,
-                    "error": "host_id is required for delete operation",
-                }
+            return await _handle_delete(client, server_ctx, host_id)
 
-            # Delete proxy host
-            await client.delete(f"/api/nginx/proxy-hosts/{host_id}")
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_proxy_host",
-                operation="delete",
-                host_id=host_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "delete",
-                "message": f"Proxy host {host_id} deleted successfully",
-            }
-
-        # ====================================================================
-        # ENABLE OPERATION
-        # ====================================================================
         if operation == "enable":
-            # Validate required parameters
-            if not host_id:
-                return {
-                    "success": False,
-                    "error": "host_id is required for enable operation",
-                }
+            return await _handle_toggle_enabled(client, server_ctx, host_id, enable=True)
 
-            # Fetch current proxy host and update enabled status
-            raw_current = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
-            current_host = raw_current.json()
-            current_host["enabled"] = True
-            raw_response = await client.put(f"/api/nginx/proxy-hosts/{host_id}", json=current_host)
-            response = raw_response.json()
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_proxy_host",
-                operation="enable",
-                host_id=host_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "enable",
-                "proxy_host": response,
-            }
-
-        # ====================================================================
-        # DISABLE OPERATION
-        # ====================================================================
-        if operation == "disable":
-            # Validate required parameters
-            if not host_id:
-                return {
-                    "success": False,
-                    "error": "host_id is required for disable operation",
-                }
-
-            # Fetch current proxy host and update enabled status
-            raw_current = await client.get(f"/api/nginx/proxy-hosts/{host_id}")
-            current_host = raw_current.json()
-            current_host["enabled"] = False
-            raw_response = await client.put(f"/api/nginx/proxy-hosts/{host_id}", json=current_host)
-            response = raw_response.json()
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_proxy_host",
-                operation="disable",
-                host_id=host_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "disable",
-                "proxy_host": response,
-            }
+        # operation == "disable"
+        return await _handle_toggle_enabled(client, server_ctx, host_id, enable=False)
 
     except Exception as e:
         server_ctx.logger.error(

@@ -129,7 +129,8 @@ class AuthManager:
             logger.debug("token_parsed", has_exp="exp" in payload, has_email="email" in payload)
             return payload
 
-        except (ValueError, json.JSONDecodeError) as e:
+        except ValueError as e:
+            # json.JSONDecodeError inherits from ValueError
             logger.error("token_parse_failed", error=str(e))
             msg = f"Invalid JWT token: {e}"
             raise ValueError(msg) from e
@@ -474,7 +475,7 @@ class AuthManager:
 
         return token
 
-    async def cleanup(self) -> None:
+    def cleanup(self) -> None:
         """Clean up authentication manager resources.
 
         Performs cleanup tasks:

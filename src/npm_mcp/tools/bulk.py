@@ -22,6 +22,15 @@ from typing import Any
 import yaml
 from mcp.types import ToolAnnotations
 
+from npm_mcp.constants import (
+    API_ACCESS_LISTS,
+    API_CERTIFICATES,
+    API_DEAD_HOSTS,
+    API_PROXY_HOSTS,
+    API_REDIRECTIONS,
+    API_STREAMS,
+    API_USERS,
+)
 from npm_mcp.models.bulk import (
     BulkOperationItemResult,
     ItemStatus,
@@ -43,6 +52,87 @@ def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
         ServerContext with config, instance_manager, auth_manager, logger
     """
     return ctx.request_context.lifespan_context
+
+
+# =============================================================================
+# Helper Functions to Reduce Cognitive Complexity
+# =============================================================================
+
+
+def _parse_cert_expiry(expires_on_str: str, threshold_date: datetime) -> bool:
+    """Check if certificate expires before threshold. Returns True if expiring."""
+    try:
+        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
+        if expires_on.tzinfo is None:
+            expires_on = expires_on.replace(tzinfo=UTC)
+        return expires_on < threshold_date
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
+def _filter_expiring_certs(certificates: list[dict[str, Any]], days: int) -> list[int]:
+    """Filter certificates expiring within given days. Returns list of cert IDs."""
+    threshold = datetime.now(UTC) + timedelta(days=days)
+    return [
+        cert["id"]
+        for cert in certificates
+        if cert.get("expires_on") and _parse_cert_expiry(cert["expires_on"], threshold)
+    ]
+
+
+def _host_matches_filters(
+    host: dict[str, Any],
+    domain_pattern: str | None,
+    enabled_only: bool | None,
+) -> bool:
+    """Check if host matches the given filters."""
+    if domain_pattern:
+        domain_names = host.get("domain_names", [])
+        if not any(domain_pattern in domain for domain in domain_names):
+            return False
+    if enabled_only is not None:
+        host_enabled = host.get("enabled", False)
+        if enabled_only and not host_enabled:
+            return False
+        if not enabled_only and host_enabled:
+            return False
+    return True
+
+
+def _filter_hosts(
+    hosts: list[dict[str, Any]],
+    domain_pattern: str | None,
+    enabled_only: bool | None,
+) -> list[int]:
+    """Filter hosts by domain pattern and enabled status. Returns list of host IDs."""
+    return [
+        host["id"] for host in hosts if _host_matches_filters(host, domain_pattern, enabled_only)
+    ]
+
+
+def _parse_import_data(
+    import_data: dict[str, Any] | None,
+    import_data_json: str | None,
+    import_data_yaml: str | None,
+) -> dict[str, Any] | dict[str, str]:
+    """Parse import data from dict, JSON, or YAML. Returns data or error dict."""
+    if import_data is not None:
+        return import_data
+    if import_data_json:
+        try:
+            result: dict[str, Any] = json.loads(import_data_json)
+            return result
+        except json.JSONDecodeError as e:
+            return {"error": f"Invalid JSON format: {e!s}"}
+    if import_data_yaml:
+        try:
+            yaml_result = yaml.safe_load(import_data_yaml)
+            if not isinstance(yaml_result, dict):
+                return {"error": "YAML content must be a dictionary"}
+            return yaml_result
+        except yaml.YAMLError as e:
+            return {"error": f"Invalid YAML format: {e!s}"}
+    return {"error": "At least one of import_data, import_data_json, or import_data_yaml required"}
 
 
 async def renew_certificates(
@@ -111,30 +201,10 @@ async def renew_certificates(
         target_cert_ids: list[int] = []
 
         if cert_ids:
-            # Use explicit cert_ids
             target_cert_ids = cert_ids
         elif expiring_within_days:
-            # Fetch all certificates and filter by expiration
-            certificates = await client.get("/api/nginx/certificates")
-
-            # Filter certificates expiring within the threshold
-            threshold_date = datetime.now(UTC) + timedelta(days=expiring_within_days)
-            for cert in certificates:
-                expires_on_str = cert.get("expires_on")
-                if expires_on_str:
-                    try:
-                        # Parse ISO format and ensure timezone awareness
-                        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
-                        # Make naive datetimes timezone-aware (assume UTC)
-                        if expires_on.tzinfo is None:
-                            expires_on = expires_on.replace(tzinfo=UTC)
-
-                        # Check if expiring within threshold
-                        if expires_on < threshold_date:
-                            target_cert_ids.append(cert["id"])
-                    except (ValueError, AttributeError, TypeError, KeyError):
-                        # Skip certificates with invalid/missing expiration dates
-                        continue
+            certificates = await client.get(API_CERTIFICATES)
+            target_cert_ids = _filter_expiring_certs(certificates, expiring_within_days)
 
         # Create items list for BatchProcessor
         items = [{"id": cert_id} for cert_id in target_cert_ids]
@@ -154,7 +224,7 @@ async def renew_certificates(
 
             try:
                 # Call NPM API to renew certificate
-                renewed_cert = await client.post(f"/api/nginx/certificates/{cert_id}/renew")
+                renewed_cert = await client.post(f"{API_CERTIFICATES}/{cert_id}/renew")
 
                 # Create success result
                 return BulkOperationItemResult(
@@ -290,29 +360,10 @@ async def toggle_hosts(
         target_host_ids: list[int] = []
 
         if host_ids is not None:
-            # Use explicit host_ids
             target_host_ids = host_ids
         else:
-            # Fetch all proxy hosts and filter
-            hosts = await client.get("/api/nginx/proxy-hosts")
-
-            # Apply filters
-            for host in hosts:
-                # Filter by domain pattern
-                if domain_pattern:
-                    domain_names = host.get("domain_names", [])
-                    if not any(domain_pattern in domain for domain in domain_names):
-                        continue
-
-                # Filter by enabled_only
-                if enabled_only is not None:
-                    if enabled_only and not host.get("enabled", False):
-                        continue
-                    if not enabled_only and host.get("enabled", False):
-                        continue
-
-                # Host passed all filters
-                target_host_ids.append(host["id"])
+            hosts = await client.get(API_PROXY_HOSTS)
+            target_host_ids = _filter_hosts(hosts, domain_pattern, enabled_only)
 
         # Create items list for BatchProcessor
         items = [{"id": host_id} for host_id in target_host_ids]
@@ -337,7 +388,7 @@ async def toggle_hosts(
 
                 # Call NPM API to update host
                 updated_host = await client.put(
-                    f"/api/nginx/proxy-hosts/{host_id}",
+                    f"{API_PROXY_HOSTS}/{host_id}",
                     json=data,
                 )
 
@@ -475,13 +526,13 @@ async def delete_resources(
 
         # Map resource_type to API endpoints
         resource_endpoints = {
-            ResourceType.PROXY_HOSTS: "/api/nginx/proxy-hosts",
-            ResourceType.CERTIFICATES: "/api/nginx/certificates",
-            ResourceType.ACCESS_LISTS: "/api/nginx/access-lists",
-            ResourceType.STREAMS: "/api/nginx/streams",
-            ResourceType.REDIRECTIONS: "/api/nginx/redirection-hosts",
-            ResourceType.DEAD_HOSTS: "/api/nginx/dead-hosts",
-            ResourceType.USERS: "/api/users",
+            ResourceType.PROXY_HOSTS: API_PROXY_HOSTS,
+            ResourceType.CERTIFICATES: API_CERTIFICATES,
+            ResourceType.ACCESS_LISTS: API_ACCESS_LISTS,
+            ResourceType.STREAMS: API_STREAMS,
+            ResourceType.REDIRECTIONS: API_REDIRECTIONS,
+            ResourceType.DEAD_HOSTS: API_DEAD_HOSTS,
+            ResourceType.USERS: API_USERS,
         }
 
         base_endpoint = resource_endpoints.get(resource_type)
@@ -694,13 +745,13 @@ async def export_config(
 
         # Map resource types to API endpoints
         resource_endpoints = {
-            ResourceType.PROXY_HOSTS: "/api/nginx/proxy-hosts",
-            ResourceType.CERTIFICATES: "/api/nginx/certificates",
-            ResourceType.ACCESS_LISTS: "/api/nginx/access-lists",
-            ResourceType.STREAMS: "/api/nginx/streams",
-            ResourceType.REDIRECTIONS: "/api/nginx/redirection-hosts",
-            ResourceType.DEAD_HOSTS: "/api/nginx/dead-hosts",
-            ResourceType.USERS: "/api/users",
+            ResourceType.PROXY_HOSTS: API_PROXY_HOSTS,
+            ResourceType.CERTIFICATES: API_CERTIFICATES,
+            ResourceType.ACCESS_LISTS: API_ACCESS_LISTS,
+            ResourceType.STREAMS: API_STREAMS,
+            ResourceType.REDIRECTIONS: API_REDIRECTIONS,
+            ResourceType.DEAD_HOSTS: API_DEAD_HOSTS,
+            ResourceType.USERS: API_USERS,
         }
 
         # Initialize export data and results
@@ -939,40 +990,9 @@ async def import_config(
             }
 
         # Parse import data from provided format
-        data: dict[str, Any] | None = None
-
-        if import_data is not None:
-            data = import_data
-        elif import_data_json:
-            try:
-                data = json.loads(import_data_json)
-            except json.JSONDecodeError as e:
-                return {
-                    "success": False,
-                    "error": f"Invalid JSON format: {e!s}",
-                }
-        elif import_data_yaml:
-            try:
-                data = yaml.safe_load(import_data_yaml)
-            except yaml.YAMLError as e:
-                return {
-                    "success": False,
-                    "error": f"Invalid YAML format: {e!s}",
-                }
-        else:
-            return {
-                "success": False,
-                "error": (
-                    "At least one of import_data, import_data_json, or "
-                    "import_data_yaml must be provided"
-                ),
-            }
-
-        if not isinstance(data, dict):
-            return {
-                "success": False,
-                "error": "Import data must be a dictionary",
-            }
+        data = _parse_import_data(import_data, import_data_json, import_data_yaml)
+        if "error" in data:
+            return {"success": False, "error": data["error"]}
 
         # Start timing
         start_time = datetime.now(UTC)
@@ -982,13 +1002,13 @@ async def import_config(
 
         # Map resource types to API endpoints
         resource_endpoints = {
-            "proxy_hosts": "/api/nginx/proxy-hosts",
-            "certificates": "/api/nginx/certificates",
-            "access_lists": "/api/nginx/access-lists",
-            "streams": "/api/nginx/streams",
-            "redirections": "/api/nginx/redirection-hosts",
-            "dead_hosts": "/api/nginx/dead-hosts",
-            "users": "/api/users",
+            "proxy_hosts": API_PROXY_HOSTS,
+            "certificates": API_CERTIFICATES,
+            "access_lists": API_ACCESS_LISTS,
+            "streams": API_STREAMS,
+            "redirections": API_REDIRECTIONS,
+            "dead_hosts": API_DEAD_HOSTS,
+            "users": API_USERS,
         }
 
         # Initialize results
@@ -1065,8 +1085,12 @@ async def import_config(
                 processor = BatchProcessor(config=config)
 
                 # Define process function for individual resource import
+                # Use default parameters to avoid closure variable issues (S1515)
                 async def process_resource_import(
                     item: dict[str, Any],
+                    *,
+                    _endpoint: str = endpoint,
+                    _resource_type: ResourceType = resource_type,
                 ) -> BulkOperationItemResult:
                     """Process a single resource import."""
                     resource_data = item["data"]
@@ -1074,14 +1098,14 @@ async def import_config(
                     try:
                         # Call NPM API to create resource
                         created_resource = await client.post(
-                            endpoint,
+                            _endpoint,
                             json=resource_data,
                         )
 
                         # Create success result
                         return BulkOperationItemResult(
                             resource_id=created_resource.get("id", 0),
-                            resource_type=resource_type,
+                            resource_type=_resource_type,
                             action="import",
                             status=ItemStatus.SUCCESS,
                             details={
@@ -1092,7 +1116,7 @@ async def import_config(
                         # Create error result
                         return BulkOperationItemResult(
                             resource_id=0,
-                            resource_type=resource_type,
+                            resource_type=_resource_type,
                             action="import",
                             status=ItemStatus.ERROR,
                             error=str(e),

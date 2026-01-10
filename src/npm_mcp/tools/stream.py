@@ -8,12 +8,15 @@ This module provides 2 MCP tools for managing TCP/UDP streams:
 All tools follow FastMCP patterns with ServerContext injection and structured error handling.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from npm_mcp.types import MCPContext
+
+# Type alias
+StreamResult: TypeAlias = dict[str, Any]
 
 
 def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
@@ -27,6 +30,185 @@ def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
         ServerContext with config, instance_manager, auth_manager, logger
     """
     return ctx.request_context.lifespan_context
+
+
+# =============================================================================
+# Helper Functions
+# =============================================================================
+
+
+def _validate_port(port: int | None, param_name: str) -> StreamResult | None:
+    """Validate port is in valid range. Returns error dict or None if valid."""
+    if port is not None and (port < 1 or port > 65535):
+        return {
+            "success": False,
+            "error": f"{param_name} must be between 1 and 65535, got {port}",
+        }
+    return None
+
+
+def _validate_create_params(
+    incoming_port: int | None,
+    forwarding_host: str | None,
+    forwarding_port: int | None,
+    tcp_forwarding: bool | None,
+    udp_forwarding: bool | None,
+) -> StreamResult | None:
+    """Validate create parameters. Returns error dict or None if valid."""
+    missing_params = []
+    if incoming_port is None:
+        missing_params.append("incoming_port")
+    if forwarding_host is None:
+        missing_params.append("forwarding_host")
+    if forwarding_port is None:
+        missing_params.append("forwarding_port")
+    if tcp_forwarding is None and udp_forwarding is None:
+        missing_params.append("tcp_forwarding or udp_forwarding")
+
+    if missing_params:
+        return {
+            "success": False,
+            "error": f"Missing required params for create: {', '.join(missing_params)}",
+        }
+
+    # Validate port ranges
+    port_error = _validate_port(incoming_port, "incoming_port")
+    if port_error:
+        return port_error
+
+    port_error = _validate_port(forwarding_port, "forwarding_port")
+    if port_error:
+        return port_error
+
+    return None
+
+
+def _build_create_body(
+    incoming_port: int,
+    forwarding_host: str,
+    forwarding_port: int,
+    tcp_forwarding: bool | None,
+    udp_forwarding: bool | None,
+    certificate_id: int | None,
+    meta: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Build request body for create operation."""
+    body: dict[str, Any] = {
+        "incoming_port": incoming_port,
+        "forwarding_host": forwarding_host,
+        "forwarding_port": forwarding_port,
+        "tcp_forwarding": tcp_forwarding if tcp_forwarding is not None else False,
+        "udp_forwarding": udp_forwarding if udp_forwarding is not None else False,
+    }
+
+    if certificate_id is not None:
+        body["certificate_id"] = certificate_id
+    if meta is not None:
+        body["meta"] = meta
+
+    return body
+
+
+def _build_update_body(
+    incoming_port: int | None,
+    forwarding_host: str | None,
+    forwarding_port: int | None,
+    tcp_forwarding: bool | None,
+    udp_forwarding: bool | None,
+    certificate_id: int | None,
+    meta: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Build request body for update operation with only provided fields."""
+    body: dict[str, Any] = {}
+
+    if incoming_port is not None:
+        body["incoming_port"] = incoming_port
+    if forwarding_host is not None:
+        body["forwarding_host"] = forwarding_host
+    if forwarding_port is not None:
+        body["forwarding_port"] = forwarding_port
+    if tcp_forwarding is not None:
+        body["tcp_forwarding"] = tcp_forwarding
+    if udp_forwarding is not None:
+        body["udp_forwarding"] = udp_forwarding
+    if certificate_id is not None:
+        body["certificate_id"] = certificate_id
+    if meta is not None:
+        body["meta"] = meta
+
+    return body
+
+
+async def _handle_create(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    body: dict[str, Any],
+) -> StreamResult:
+    """Handle stream create operation."""
+    stream = await client.post("/api/nginx/streams", json=body)
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_stream",
+        operation="create",
+        stream_id=stream.get("id"),
+    )
+    return {"success": True, "operation": "create", "stream": stream}
+
+
+async def _handle_update(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    stream_id: int,
+    body: dict[str, Any],
+) -> StreamResult:
+    """Handle stream update operation."""
+    stream = await client.put(f"/api/nginx/streams/{stream_id}", json=body)
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_stream",
+        operation="update",
+        stream_id=stream_id,
+    )
+    return {"success": True, "operation": "update", "stream": stream}
+
+
+async def _handle_delete(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    stream_id: int,
+) -> StreamResult:
+    """Handle stream delete operation."""
+    await client.delete(f"/api/nginx/streams/{stream_id}")
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_stream",
+        operation="delete",
+        stream_id=stream_id,
+    )
+    return {"success": True, "operation": "delete", "stream_id": stream_id}
+
+
+async def _handle_toggle_enabled(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    stream_id: int,
+    enable: bool,
+) -> StreamResult:
+    """Handle stream enable/disable operation."""
+    action = "enable" if enable else "disable"
+    stream = await client.post(f"/api/nginx/streams/{stream_id}/{action}")
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_stream",
+        operation=action,
+        stream_id=stream_id,
+    )
+    return {"success": True, "operation": action, "stream": stream}
+
+
+# =============================================================================
+# MCP Tools
+# =============================================================================
 
 
 async def npm_list_streams(
@@ -210,7 +392,7 @@ async def npm_manage_stream(
     # Validate operation
     valid_operations = {"create", "update", "delete", "enable", "disable"}
     if operation not in valid_operations:
-        error_msg = f"Invalid operation: {operation}. Must be one of: {', '.join(valid_operations)}"
+        error_msg = f"Invalid operation: {operation}. Must be: {', '.join(valid_operations)}"
         server_ctx.logger.error("tool_validation_error", error=error_msg)
         return {"success": False, "error": error_msg}
 
@@ -221,175 +403,60 @@ async def npm_manage_stream(
         return {"success": False, "error": error_msg}
 
     if operation == "create":
-        # Validate required parameters for create
-        missing_params = []
-        if incoming_port is None:
-            missing_params.append("incoming_port")
-        if forwarding_host is None:
-            missing_params.append("forwarding_host")
-        if forwarding_port is None:
-            missing_params.append("forwarding_port")
-        if tcp_forwarding is None and udp_forwarding is None:
-            missing_params.append("tcp_forwarding or udp_forwarding")
+        validation_error = _validate_create_params(
+            incoming_port, forwarding_host, forwarding_port, tcp_forwarding, udp_forwarding
+        )
+        if validation_error:
+            server_ctx.logger.error("tool_validation_error", error=validation_error["error"])
+            return validation_error
 
-        if missing_params:
-            error_msg = (
-                f"Missing required parameters for create operation: {', '.join(missing_params)}"
-            )
-            server_ctx.logger.error("tool_validation_error", error=error_msg)
-            return {"success": False, "error": error_msg}
-
-        # Validate port ranges
-        if incoming_port is not None and (incoming_port < 1 or incoming_port > 65535):
-            error_msg = f"incoming_port must be between 1 and 65535, got {incoming_port}"
-            server_ctx.logger.error("tool_validation_error", error=error_msg)
-            return {"success": False, "error": error_msg}
-
-        if forwarding_port is not None and (forwarding_port < 1 or forwarding_port > 65535):
-            error_msg = f"forwarding_port must be between 1 and 65535, got {forwarding_port}"
-            server_ctx.logger.error("tool_validation_error", error=error_msg)
-            return {"success": False, "error": error_msg}
+    # Validate port ranges for update operation
+    if operation == "update":
+        port_error = _validate_port(incoming_port, "incoming_port")
+        if port_error:
+            server_ctx.logger.error("tool_validation_error", error=port_error["error"])
+            return port_error
+        port_error = _validate_port(forwarding_port, "forwarding_port")
+        if port_error:
+            server_ctx.logger.error("tool_validation_error", error=port_error["error"])
+            return port_error
 
     try:
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
-        # Execute operation
         if operation == "create":
-            # Build request body
-            body: dict[str, Any] = {
-                "incoming_port": incoming_port,
-                "forwarding_host": forwarding_host,
-                "forwarding_port": forwarding_port,
-                "tcp_forwarding": tcp_forwarding if tcp_forwarding is not None else False,
-                "udp_forwarding": udp_forwarding if udp_forwarding is not None else False,
-            }
-
-            # Add optional fields
-            if certificate_id is not None:
-                body["certificate_id"] = certificate_id
-            if meta is not None:
-                body["meta"] = meta
-
-            # Create stream
-            stream = await client.post("/api/nginx/streams", json=body)
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_stream",
-                operation="create",
-                stream_id=stream.get("id"),
+            body = _build_create_body(
+                incoming_port,  # type: ignore[arg-type]
+                forwarding_host,  # type: ignore[arg-type]
+                forwarding_port,  # type: ignore[arg-type]
+                tcp_forwarding,
+                udp_forwarding,
+                certificate_id,
+                meta,
             )
+            return await _handle_create(client, server_ctx, body)
 
-            return {
-                "success": True,
-                "operation": "create",
-                "stream": stream,
-            }
+        # stream_id validated above for update/delete/enable/disable
+        assert stream_id is not None
 
-        elif operation == "update":  # noqa: RET505
-            # Build update body with only provided fields
-            body = {}
-
-            if incoming_port is not None:
-                # Validate port range
-                if incoming_port < 1 or incoming_port > 65535:
-                    error_msg = f"incoming_port must be between 1 and 65535, got {incoming_port}"
-                    server_ctx.logger.error("tool_validation_error", error=error_msg)
-                    return {"success": False, "error": error_msg}
-                body["incoming_port"] = incoming_port
-
-            if forwarding_host is not None:
-                body["forwarding_host"] = forwarding_host
-
-            if forwarding_port is not None:
-                # Validate port range
-                if forwarding_port < 1 or forwarding_port > 65535:
-                    error_msg = (
-                        f"forwarding_port must be between 1 and 65535, got {forwarding_port}"
-                    )
-                    server_ctx.logger.error("tool_validation_error", error=error_msg)
-                    return {"success": False, "error": error_msg}
-                body["forwarding_port"] = forwarding_port
-
-            if tcp_forwarding is not None:
-                body["tcp_forwarding"] = tcp_forwarding
-
-            if udp_forwarding is not None:
-                body["udp_forwarding"] = udp_forwarding
-
-            if certificate_id is not None:
-                body["certificate_id"] = certificate_id
-
-            if meta is not None:
-                body["meta"] = meta
-
-            # Update stream
-            stream = await client.put(f"/api/nginx/streams/{stream_id}", json=body)
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_stream",
-                operation="update",
-                stream_id=stream_id,
+        if operation == "update":
+            body = _build_update_body(
+                incoming_port,
+                forwarding_host,
+                forwarding_port,
+                tcp_forwarding,
+                udp_forwarding,
+                certificate_id,
+                meta,
             )
+            return await _handle_update(client, server_ctx, stream_id, body)
 
-            return {
-                "success": True,
-                "operation": "update",
-                "stream": stream,
-            }
+        if operation == "delete":
+            return await _handle_delete(client, server_ctx, stream_id)
 
-        elif operation == "delete":
-            # Delete stream
-            await client.delete(f"/api/nginx/streams/{stream_id}")
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_stream",
-                operation="delete",
-                stream_id=stream_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "delete",
-                "stream_id": stream_id,
-            }
-
-        elif operation == "enable":
-            # Enable stream
-            stream = await client.post(f"/api/nginx/streams/{stream_id}/enable")
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_stream",
-                operation="enable",
-                stream_id=stream_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "enable",
-                "stream": stream,
-            }
-
-        elif operation == "disable":
-            # Disable stream
-            stream = await client.post(f"/api/nginx/streams/{stream_id}/disable")
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_stream",
-                operation="disable",
-                stream_id=stream_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "disable",
-                "stream": stream,
-            }
+        # operation == "enable" or "disable"
+        return await _handle_toggle_enabled(client, server_ctx, stream_id, operation == "enable")
 
     except Exception as e:
         server_ctx.logger.error(

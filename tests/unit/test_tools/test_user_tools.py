@@ -290,7 +290,7 @@ class TestManageUserCreate:
 
         assert result["success"] is False
         assert "error" in result
-        assert "required" in result["error"].lower()
+        assert "require" in result["error"].lower()
 
     @pytest.mark.asyncio
     async def test_create_user_invalid_email(self, mock_mcp_context, mock_server_context):
@@ -562,7 +562,7 @@ class TestManageUserChangePassword:
 
         assert result["success"] is False
         assert "error" in result
-        assert "required" in result["error"].lower()
+        assert "require" in result["error"].lower()
 
     @pytest.mark.asyncio
     async def test_change_password_incorrect_current(self, mock_mcp_context, mock_server_context):

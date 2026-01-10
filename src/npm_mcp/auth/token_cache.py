@@ -108,8 +108,8 @@ class TokenCache:
 
             return now >= exp_datetime
 
-        except (ValueError, json.JSONDecodeError, KeyError):
-            # Invalid token format
+        except (ValueError, KeyError):
+            # Invalid token format (json.JSONDecodeError inherits from ValueError)
             return True
 
     def save_token(self, instance_name: str, token: str) -> None:
@@ -187,7 +187,8 @@ class TokenCache:
             )
             return None
 
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
+            # json.JSONDecodeError inherits from ValueError
             logger.warning(
                 "token_cache_load_failed",
                 instance_name=instance_name,

@@ -227,7 +227,7 @@ class TestNpmGetInstance:
         """Test getting details for existing instance."""
         from npm_mcp.tools.instance import npm_get_instance
 
-        result = await npm_get_instance(
+        result = npm_get_instance(
             instance_name="prod",
             ctx=mock_mcp_context,
         )
@@ -242,7 +242,7 @@ class TestNpmGetInstance:
         """Test getting details for nonexistent instance."""
         from npm_mcp.tools.instance import npm_get_instance
 
-        result = await npm_get_instance(
+        result = npm_get_instance(
             instance_name="nonexistent",
             ctx=mock_mcp_context,
         )
@@ -255,7 +255,7 @@ class TestNpmGetInstance:
         """Test that credentials are masked by default."""
         from npm_mcp.tools.instance import npm_get_instance
 
-        result = await npm_get_instance(
+        result = npm_get_instance(
             instance_name="prod",
             ctx=mock_mcp_context,
         )
@@ -272,7 +272,7 @@ class TestNpmGetInstance:
         """Test showing credentials when show_credentials=True."""
         from npm_mcp.tools.instance import npm_get_instance
 
-        result = await npm_get_instance(
+        result = npm_get_instance(
             instance_name="prod",
             show_credentials=True,
             ctx=mock_mcp_context,
@@ -293,7 +293,7 @@ class TestNpmListInstances:
         """Test listing all configured instances."""
         from npm_mcp.tools.instance import npm_list_instances
 
-        result = await npm_list_instances(ctx=mock_mcp_context)
+        result = npm_list_instances(ctx=mock_mcp_context)
 
         assert "instances" in result
         assert len(result["instances"]) == 2
@@ -304,7 +304,7 @@ class TestNpmListInstances:
         """Test that listed instances include expected fields."""
         from npm_mcp.tools.instance import npm_list_instances
 
-        result = await npm_list_instances(ctx=mock_mcp_context)
+        result = npm_list_instances(ctx=mock_mcp_context)
 
         instance = result["instances"][0]
         assert "name" in instance
@@ -321,7 +321,7 @@ class TestNpmListInstances:
 
         from npm_mcp.tools.instance import npm_list_instances
 
-        result = await npm_list_instances(ctx=mock_mcp_context)
+        result = npm_list_instances(ctx=mock_mcp_context)
 
         assert result["instances"] == []
         assert result["total"] == 0
@@ -338,7 +338,7 @@ class TestNpmSelectInstance:
         """Test selecting an existing instance."""
         from npm_mcp.tools.instance import npm_select_instance
 
-        result = await npm_select_instance(
+        result = npm_select_instance(
             instance_name="staging",
             ctx=mock_mcp_context,
         )
@@ -351,7 +351,7 @@ class TestNpmSelectInstance:
         """Test selecting nonexistent instance fails."""
         from npm_mcp.tools.instance import npm_select_instance
 
-        result = await npm_select_instance(
+        result = npm_select_instance(
             instance_name="nonexistent",
             ctx=mock_mcp_context,
         )
@@ -364,7 +364,7 @@ class TestNpmSelectInstance:
         """Test that selecting instance updates server context."""
         from npm_mcp.tools.instance import npm_select_instance
 
-        await npm_select_instance(
+        npm_select_instance(
             instance_name="staging",
             ctx=mock_mcp_context,
         )
@@ -385,7 +385,7 @@ class TestNpmUpdateInstanceCredentials:
         """Test updating credentials with new username/password."""
         from npm_mcp.tools.instance import npm_update_instance_credentials
 
-        result = await npm_update_instance_credentials(
+        result = npm_update_instance_credentials(
             instance_name="prod",
             new_username="admin2@prod.com",
             new_password="newpassword123",
@@ -401,7 +401,7 @@ class TestNpmUpdateInstanceCredentials:
         """Test update fails when no new credentials provided."""
         from npm_mcp.tools.instance import npm_update_instance_credentials
 
-        result = await npm_update_instance_credentials(
+        result = npm_update_instance_credentials(
             instance_name="prod",
             ctx=mock_mcp_context,
         )
@@ -414,7 +414,7 @@ class TestNpmUpdateInstanceCredentials:
         """Test update fails for nonexistent instance."""
         from npm_mcp.tools.instance import npm_update_instance_credentials
 
-        result = await npm_update_instance_credentials(
+        result = npm_update_instance_credentials(
             instance_name="nonexistent",
             new_username="admin",
             new_password="pass",
@@ -434,7 +434,7 @@ class TestNpmUpdateInstanceCredentials:
 
         from npm_mcp.tools.instance import npm_update_instance_credentials
 
-        result = await npm_update_instance_credentials(
+        result = npm_update_instance_credentials(
             instance_name="prod",
             new_username="admin",
             new_password="pass",
@@ -458,7 +458,7 @@ class TestNpmValidateInstanceConfig:
         """Test validation succeeds for valid configuration."""
         from npm_mcp.tools.instance import npm_validate_instance_config
 
-        result = await npm_validate_instance_config(
+        result = npm_validate_instance_config(
             host="npm.test.com",
             port=81,
             username="admin",
@@ -474,7 +474,7 @@ class TestNpmValidateInstanceConfig:
         """Test validation fails for incomplete configuration."""
         from npm_mcp.tools.instance import npm_validate_instance_config
 
-        result = await npm_validate_instance_config(
+        result = npm_validate_instance_config(
             host="npm.test.com",
             # Missing username and password
             ctx=mock_mcp_context,
@@ -488,7 +488,7 @@ class TestNpmValidateInstanceConfig:
         """Test validation performs multiple checks."""
         from npm_mcp.tools.instance import npm_validate_instance_config
 
-        result = await npm_validate_instance_config(
+        result = npm_validate_instance_config(
             host="npm.test.com",
             port=81,
             username="admin",
@@ -511,7 +511,7 @@ class TestNpmSetDefaultInstance:
         """Test setting an existing instance as default."""
         from npm_mcp.tools.instance import npm_set_default_instance
 
-        result = await npm_set_default_instance(
+        result = npm_set_default_instance(
             instance_name="staging",
             ctx=mock_mcp_context,
         )
@@ -525,7 +525,7 @@ class TestNpmSetDefaultInstance:
         """Test setting nonexistent instance as default fails."""
         from npm_mcp.tools.instance import npm_set_default_instance
 
-        result = await npm_set_default_instance(
+        result = npm_set_default_instance(
             instance_name="nonexistent",
             ctx=mock_mcp_context,
         )
@@ -538,7 +538,7 @@ class TestNpmSetDefaultInstance:
         """Test setting already-default instance as default (idempotent)."""
         from npm_mcp.tools.instance import npm_set_default_instance
 
-        result = await npm_set_default_instance(
+        result = npm_set_default_instance(
             instance_name="prod",  # Already default
             ctx=mock_mcp_context,
         )
@@ -587,7 +587,7 @@ class TestInstanceToolsIntegration:
         server_ctx.config.instances.append(temp_instance)
 
         # Select
-        select_result = await npm_select_instance(
+        select_result = npm_select_instance(
             instance_name="temp",
             ctx=mock_mcp_context,
         )
@@ -611,15 +611,15 @@ class TestInstanceToolsIntegration:
         )
 
         # All should return success=False and error message
-        result1 = await npm_get_instance(
+        result1 = npm_get_instance(
             instance_name="nonexistent",
             ctx=mock_mcp_context,
         )
-        result2 = await npm_select_instance(
+        result2 = npm_select_instance(
             instance_name="nonexistent",
             ctx=mock_mcp_context,
         )
-        result3 = await npm_set_default_instance(
+        result3 = npm_set_default_instance(
             instance_name="nonexistent",
             ctx=mock_mcp_context,
         )
@@ -687,7 +687,7 @@ class TestExceptionHandling:
         server_ctx = mock_mcp_context.request_context.lifespan_context
         server_ctx.config.instances = Mock(side_effect=Exception("List error"))
 
-        result = await npm_list_instances(ctx=mock_mcp_context)
+        result = npm_list_instances(ctx=mock_mcp_context)
 
         assert result["success"] is False
         assert "error" in result
@@ -701,7 +701,7 @@ class TestExceptionHandling:
         server_ctx = mock_mcp_context.request_context.lifespan_context
         server_ctx.instance_manager.select_instance = Mock(side_effect=Exception("Selection error"))
 
-        result = await npm_select_instance(
+        result = npm_select_instance(
             instance_name="prod",
             ctx=mock_mcp_context,
         )
@@ -750,7 +750,7 @@ class TestAdditionalEdgeCases:
         # Create minimal mock context (validation doesn't use it)
         mock_ctx = MagicMock()
 
-        result = await npm_validate_instance_config(
+        result = npm_validate_instance_config(
             host="npm.example.com",
             port=81,
             ctx=mock_ctx,
@@ -772,7 +772,7 @@ class TestAdditionalEdgeCases:
 
         mock_ctx = MagicMock()
 
-        result = await npm_validate_instance_config(
+        result = npm_validate_instance_config(
             host="npm.example.com",
             username="admin",
             # Password not provided
@@ -789,7 +789,7 @@ class TestAdditionalEdgeCases:
 
         mock_ctx = MagicMock()
 
-        result = await npm_validate_instance_config(
+        result = npm_validate_instance_config(
             host="npm.example.com",
             port=99999,  # Invalid port
             username="admin",

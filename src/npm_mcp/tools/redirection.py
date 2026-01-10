@@ -10,12 +10,19 @@ This module provides 4 MCP tools for managing URL redirections and dead hosts:
 All tools follow FastMCP patterns with ServerContext injection and structured error handling.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from npm_mcp.types import MCPContext
+
+# Type aliases
+RedirectionResult: TypeAlias = dict[str, Any]
+DeadHostResult: TypeAlias = dict[str, Any]
+
+# Valid HTTP redirect codes
+VALID_HTTP_CODES = {301, 302, 307, 308}
 
 
 def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
@@ -29,6 +36,293 @@ def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401  # noqa: ANN401
         ServerContext with config, instance_manager, auth_manager, logger
     """
     return ctx.request_context.lifespan_context
+
+
+# =============================================================================
+# Redirection Helper Functions
+# =============================================================================
+
+
+def _validate_redir_create_params(
+    domain_names: list[str] | None,
+    forward_scheme: str | None,
+    forward_domain_name: str | None,
+    forward_http_code: int | None,
+) -> RedirectionResult | None:
+    """Validate create parameters. Returns error dict or None if valid."""
+    missing_params = []
+    if domain_names is None or len(domain_names) == 0:
+        missing_params.append("domain_names")
+    if forward_scheme is None:
+        missing_params.append("forward_scheme")
+    if forward_domain_name is None:
+        missing_params.append("forward_domain_name")
+
+    if missing_params:
+        return {
+            "success": False,
+            "error": f"Missing required params for create: {', '.join(missing_params)}",
+        }
+
+    if forward_http_code is not None and forward_http_code not in VALID_HTTP_CODES:
+        return {
+            "success": False,
+            "error": f"forward_http_code must be one of {VALID_HTTP_CODES}",
+        }
+
+    return None
+
+
+def _build_redir_create_body(
+    domain_names: list[str],
+    forward_scheme: str,
+    forward_domain_name: str,
+    forward_http_code: int | None,
+    preserve_path: bool,
+    ssl_forced: bool,
+    hsts_enabled: bool,
+    hsts_subdomains: bool,
+    http2_support: bool,
+    block_exploits: bool,
+    certificate_id: int | None,
+    advanced_config: str | None,
+    meta: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Build request body for create operation."""
+    body: dict[str, Any] = {
+        "domain_names": domain_names,
+        "forward_scheme": forward_scheme,
+        "forward_domain_name": forward_domain_name,
+        "forward_http_code": forward_http_code if forward_http_code is not None else 301,
+        "preserve_path": preserve_path,
+        "ssl_forced": ssl_forced,
+        "hsts_enabled": hsts_enabled,
+        "hsts_subdomains": hsts_subdomains,
+        "http2_support": http2_support,
+        "block_exploits": block_exploits,
+    }
+
+    if certificate_id is not None:
+        body["certificate_id"] = certificate_id
+    if advanced_config is not None:
+        body["advanced_config"] = advanced_config
+    if meta is not None:
+        body["meta"] = meta
+
+    return body
+
+
+def _build_redir_update_body(
+    domain_names: list[str] | None,
+    forward_scheme: str | None,
+    forward_domain_name: str | None,
+    forward_http_code: int | None,
+    preserve_path: bool | None,
+    certificate_id: int | None,
+    ssl_forced: bool | None,
+    hsts_enabled: bool | None,
+    hsts_subdomains: bool | None,
+    http2_support: bool | None,
+    block_exploits: bool | None,
+    advanced_config: str | None,
+    meta: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Build request body for update operation with only provided fields."""
+    body: dict[str, Any] = {}
+
+    if domain_names is not None:
+        body["domain_names"] = domain_names
+    if forward_scheme is not None:
+        body["forward_scheme"] = forward_scheme
+    if forward_domain_name is not None:
+        body["forward_domain_name"] = forward_domain_name
+    if forward_http_code is not None:
+        body["forward_http_code"] = forward_http_code
+    if preserve_path is not None:
+        body["preserve_path"] = preserve_path
+    if certificate_id is not None:
+        body["certificate_id"] = certificate_id
+    if ssl_forced is not None:
+        body["ssl_forced"] = ssl_forced
+    if hsts_enabled is not None:
+        body["hsts_enabled"] = hsts_enabled
+    if hsts_subdomains is not None:
+        body["hsts_subdomains"] = hsts_subdomains
+    if http2_support is not None:
+        body["http2_support"] = http2_support
+    if block_exploits is not None:
+        body["block_exploits"] = block_exploits
+    if advanced_config is not None:
+        body["advanced_config"] = advanced_config
+    if meta is not None:
+        body["meta"] = meta
+
+    return body
+
+
+async def _handle_redir_create(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    body: dict[str, Any],
+) -> RedirectionResult:
+    """Handle redirection create operation."""
+    redirection = await client.post("/api/nginx/redirection-hosts", json=body)
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_redirection",
+        operation="create",
+        redirect_id=redirection.get("id"),
+    )
+    return {"success": True, "operation": "create", "redirection": redirection}
+
+
+async def _handle_redir_update(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    redirect_id: int,
+    body: dict[str, Any],
+) -> RedirectionResult:
+    """Handle redirection update operation."""
+    redirection = await client.put(f"/api/nginx/redirection-hosts/{redirect_id}", json=body)
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_redirection",
+        operation="update",
+        redirect_id=redirect_id,
+    )
+    return {"success": True, "operation": "update", "redirection": redirection}
+
+
+async def _handle_redir_delete(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    redirect_id: int,
+) -> RedirectionResult:
+    """Handle redirection delete operation."""
+    await client.delete(f"/api/nginx/redirection-hosts/{redirect_id}")
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_redirection",
+        operation="delete",
+        redirect_id=redirect_id,
+    )
+    return {"success": True, "operation": "delete", "redirect_id": redirect_id}
+
+
+# =============================================================================
+# Dead Host Helper Functions
+# =============================================================================
+
+
+def _build_dead_host_create_body(
+    domain_names: list[str],
+    ssl_forced: bool,
+    hsts_enabled: bool,
+    hsts_subdomains: bool,
+    http2_support: bool,
+    certificate_id: int | None,
+    advanced_config: str | None,
+    meta: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Build request body for dead host create operation."""
+    body: dict[str, Any] = {
+        "domain_names": domain_names,
+        "ssl_forced": ssl_forced,
+        "hsts_enabled": hsts_enabled,
+        "hsts_subdomains": hsts_subdomains,
+        "http2_support": http2_support,
+    }
+
+    if certificate_id is not None:
+        body["certificate_id"] = certificate_id
+    if advanced_config is not None:
+        body["advanced_config"] = advanced_config
+    if meta is not None:
+        body["meta"] = meta
+
+    return body
+
+
+def _build_dead_host_update_body(
+    domain_names: list[str] | None,
+    certificate_id: int | None,
+    ssl_forced: bool | None,
+    hsts_enabled: bool | None,
+    hsts_subdomains: bool | None,
+    http2_support: bool | None,
+    advanced_config: str | None,
+    meta: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Build request body for dead host update operation."""
+    body: dict[str, Any] = {}
+
+    if domain_names is not None:
+        body["domain_names"] = domain_names
+    if certificate_id is not None:
+        body["certificate_id"] = certificate_id
+    if ssl_forced is not None:
+        body["ssl_forced"] = ssl_forced
+    if hsts_enabled is not None:
+        body["hsts_enabled"] = hsts_enabled
+    if hsts_subdomains is not None:
+        body["hsts_subdomains"] = hsts_subdomains
+    if http2_support is not None:
+        body["http2_support"] = http2_support
+    if advanced_config is not None:
+        body["advanced_config"] = advanced_config
+    if meta is not None:
+        body["meta"] = meta
+
+    return body
+
+
+async def _handle_dead_host_create(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    body: dict[str, Any],
+) -> DeadHostResult:
+    """Handle dead host create operation."""
+    dead_host = await client.post("/api/nginx/dead-hosts", json=body)
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_dead_host",
+        operation="create",
+        host_id=dead_host.get("id"),
+    )
+    return {"success": True, "operation": "create", "dead_host": dead_host}
+
+
+async def _handle_dead_host_update(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    host_id: int,
+    body: dict[str, Any],
+) -> DeadHostResult:
+    """Handle dead host update operation."""
+    dead_host = await client.put(f"/api/nginx/dead-hosts/{host_id}", json=body)
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_dead_host",
+        operation="update",
+        host_id=host_id,
+    )
+    return {"success": True, "operation": "update", "dead_host": dead_host}
+
+
+async def _handle_dead_host_delete(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    host_id: int,
+) -> DeadHostResult:
+    """Handle dead host delete operation."""
+    await client.delete(f"/api/nginx/dead-hosts/{host_id}")
+    server_ctx.logger.info(
+        "tool_success",
+        tool="npm_manage_dead_host",
+        operation="delete",
+        host_id=host_id,
+    )
+    return {"success": True, "operation": "delete", "host_id": host_id}
 
 
 # =============================================================================
@@ -226,7 +520,7 @@ async def npm_manage_redirection(
     # Validate operation
     valid_operations = {"create", "update", "delete"}
     if operation not in valid_operations:
-        error_msg = f"Invalid operation: {operation}. Must be one of: {', '.join(valid_operations)}"
+        error_msg = f"Invalid operation: {operation}. Must be: {', '.join(valid_operations)}"
         server_ctx.logger.error("tool_validation_error", error=error_msg)
         return {"success": False, "error": error_msg}
 
@@ -237,147 +531,65 @@ async def npm_manage_redirection(
         return {"success": False, "error": error_msg}
 
     if operation == "create":
-        # Validate required parameters for create
-        missing_params = []
-        if domain_names is None or len(domain_names) == 0:
-            missing_params.append("domain_names")
-        if forward_scheme is None:
-            missing_params.append("forward_scheme")
-        if forward_domain_name is None:
-            missing_params.append("forward_domain_name")
+        validation_error = _validate_redir_create_params(
+            domain_names, forward_scheme, forward_domain_name, forward_http_code
+        )
+        if validation_error:
+            server_ctx.logger.error("tool_validation_error", error=validation_error["error"])
+            return validation_error
 
-        if missing_params:
-            error_msg = (
-                f"Missing required parameters for create operation: {', '.join(missing_params)}"
-            )
+    # Validate HTTP code for update operation
+    if operation == "update" and forward_http_code is not None:
+        if forward_http_code not in VALID_HTTP_CODES:
+            error_msg = f"forward_http_code must be one of {VALID_HTTP_CODES}"
             server_ctx.logger.error("tool_validation_error", error=error_msg)
             return {"success": False, "error": error_msg}
-
-        # Validate HTTP code if provided
-        if forward_http_code is not None:
-            valid_codes = {301, 302, 307, 308}
-            if forward_http_code not in valid_codes:
-                error_msg = (
-                    f"forward_http_code must be one of {valid_codes}, got {forward_http_code}"
-                )
-                server_ctx.logger.error("tool_validation_error", error=error_msg)
-                return {"success": False, "error": error_msg}
 
     try:
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
-        # Execute operation
         if operation == "create":
-            # Build request body
-            body: dict[str, Any] = {
-                "domain_names": domain_names,
-                "forward_scheme": forward_scheme,
-                "forward_domain_name": forward_domain_name,
-                "forward_http_code": forward_http_code if forward_http_code is not None else 301,
-                "preserve_path": preserve_path,
-                "ssl_forced": ssl_forced,
-                "hsts_enabled": hsts_enabled,
-                "hsts_subdomains": hsts_subdomains,
-                "http2_support": http2_support,
-                "block_exploits": block_exploits,
-            }
-
-            # Add optional fields
-            if certificate_id is not None:
-                body["certificate_id"] = certificate_id
-            if advanced_config is not None:
-                body["advanced_config"] = advanced_config
-            if meta is not None:
-                body["meta"] = meta
-
-            # Create redirection
-            redirection = await client.post("/api/nginx/redirection-hosts", json=body)
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_redirection",
-                operation="create",
-                redirect_id=redirection.get("id"),
+            body = _build_redir_create_body(
+                domain_names,  # type: ignore[arg-type]
+                forward_scheme,  # type: ignore[arg-type]
+                forward_domain_name,  # type: ignore[arg-type]
+                forward_http_code,
+                preserve_path,
+                ssl_forced,
+                hsts_enabled,
+                hsts_subdomains,
+                http2_support,
+                block_exploits,
+                certificate_id,
+                advanced_config,
+                meta,
             )
+            return await _handle_redir_create(client, server_ctx, body)
 
-            return {
-                "success": True,
-                "operation": "create",
-                "redirection": redirection,
-            }
+        # redirect_id validated above for update/delete
+        assert redirect_id is not None
 
         if operation == "update":
-            # Build request body with only provided fields
-            body = {}
-
-            if domain_names is not None:
-                body["domain_names"] = domain_names
-            if forward_scheme is not None:
-                body["forward_scheme"] = forward_scheme
-            if forward_domain_name is not None:
-                body["forward_domain_name"] = forward_domain_name
-            if forward_http_code is not None:
-                # Validate HTTP code
-                valid_codes = {301, 302, 307, 308}
-                if forward_http_code not in valid_codes:
-                    error_msg = (
-                        f"forward_http_code must be one of {valid_codes}, got {forward_http_code}"
-                    )
-                    server_ctx.logger.error("tool_validation_error", error=error_msg)
-                    return {"success": False, "error": error_msg}
-                body["forward_http_code"] = forward_http_code
-            if preserve_path is not None:
-                body["preserve_path"] = preserve_path
-            if certificate_id is not None:
-                body["certificate_id"] = certificate_id
-            if ssl_forced is not None:
-                body["ssl_forced"] = ssl_forced
-            if hsts_enabled is not None:
-                body["hsts_enabled"] = hsts_enabled
-            if hsts_subdomains is not None:
-                body["hsts_subdomains"] = hsts_subdomains
-            if http2_support is not None:
-                body["http2_support"] = http2_support
-            if block_exploits is not None:
-                body["block_exploits"] = block_exploits
-            if advanced_config is not None:
-                body["advanced_config"] = advanced_config
-            if meta is not None:
-                body["meta"] = meta
-
-            # Update redirection
-            redirection = await client.put(f"/api/nginx/redirection-hosts/{redirect_id}", json=body)
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_redirection",
-                operation="update",
-                redirect_id=redirect_id,
+            body = _build_redir_update_body(
+                domain_names,
+                forward_scheme,
+                forward_domain_name,
+                forward_http_code,
+                preserve_path,
+                certificate_id,
+                ssl_forced,
+                hsts_enabled,
+                hsts_subdomains,
+                http2_support,
+                block_exploits,
+                advanced_config,
+                meta,
             )
+            return await _handle_redir_update(client, server_ctx, redirect_id, body)
 
-            return {
-                "success": True,
-                "operation": "update",
-                "redirection": redirection,
-            }
-
-        if operation == "delete":
-            # Delete redirection
-            await client.delete(f"/api/nginx/redirection-hosts/{redirect_id}")
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_redirection",
-                operation="delete",
-                redirect_id=redirect_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "delete",
-                "redirect_id": redirect_id,
-            }
+        # operation == "delete"
+        return await _handle_redir_delete(client, server_ctx, redirect_id)
 
     except Exception as e:
         server_ctx.logger.error(
@@ -550,7 +762,7 @@ async def npm_manage_dead_host(
     # Validate operation
     valid_operations = {"create", "update", "delete"}
     if operation not in valid_operations:
-        error_msg = f"Invalid operation: {operation}. Must be one of: {', '.join(valid_operations)}"
+        error_msg = f"Invalid operation: {operation}. Must be: {', '.join(valid_operations)}"
         server_ctx.logger.error("tool_validation_error", error=error_msg)
         return {"success": False, "error": error_msg}
 
@@ -561,7 +773,6 @@ async def npm_manage_dead_host(
         return {"success": False, "error": error_msg}
 
     if operation == "create":
-        # Validate required parameters for create
         if domain_names is None or len(domain_names) == 0:
             error_msg = "domain_names is required for create operation"
             server_ctx.logger.error("tool_validation_error", error=error_msg)
@@ -571,94 +782,37 @@ async def npm_manage_dead_host(
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
-        # Execute operation
         if operation == "create":
-            # Build request body
-            body: dict[str, Any] = {
-                "domain_names": domain_names,
-                "ssl_forced": ssl_forced,
-                "hsts_enabled": hsts_enabled,
-                "hsts_subdomains": hsts_subdomains,
-                "http2_support": http2_support,
-            }
-
-            # Add optional fields
-            if certificate_id is not None:
-                body["certificate_id"] = certificate_id
-            if advanced_config is not None:
-                body["advanced_config"] = advanced_config
-            if meta is not None:
-                body["meta"] = meta
-
-            # Create dead host
-            dead_host = await client.post("/api/nginx/dead-hosts", json=body)
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_dead_host",
-                operation="create",
-                host_id=dead_host.get("id"),
+            body = _build_dead_host_create_body(
+                domain_names,  # type: ignore[arg-type]
+                ssl_forced,
+                hsts_enabled,
+                hsts_subdomains,
+                http2_support,
+                certificate_id,
+                advanced_config,
+                meta,
             )
+            return await _handle_dead_host_create(client, server_ctx, body)
 
-            return {
-                "success": True,
-                "operation": "create",
-                "dead_host": dead_host,
-            }
+        # host_id validated above for update/delete
+        assert host_id is not None
 
         if operation == "update":
-            # Build request body with only provided fields
-            body = {}
-
-            if domain_names is not None:
-                body["domain_names"] = domain_names
-            if certificate_id is not None:
-                body["certificate_id"] = certificate_id
-            if ssl_forced is not None:
-                body["ssl_forced"] = ssl_forced
-            if hsts_enabled is not None:
-                body["hsts_enabled"] = hsts_enabled
-            if hsts_subdomains is not None:
-                body["hsts_subdomains"] = hsts_subdomains
-            if http2_support is not None:
-                body["http2_support"] = http2_support
-            if advanced_config is not None:
-                body["advanced_config"] = advanced_config
-            if meta is not None:
-                body["meta"] = meta
-
-            # Update dead host
-            dead_host = await client.put(f"/api/nginx/dead-hosts/{host_id}", json=body)
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_dead_host",
-                operation="update",
-                host_id=host_id,
+            body = _build_dead_host_update_body(
+                domain_names,
+                certificate_id,
+                ssl_forced,
+                hsts_enabled,
+                hsts_subdomains,
+                http2_support,
+                advanced_config,
+                meta,
             )
+            return await _handle_dead_host_update(client, server_ctx, host_id, body)
 
-            return {
-                "success": True,
-                "operation": "update",
-                "dead_host": dead_host,
-            }
-
-        if operation == "delete":
-            # Delete dead host
-            await client.delete(f"/api/nginx/dead-hosts/{host_id}")
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_dead_host",
-                operation="delete",
-                host_id=host_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "delete",
-                "host_id": host_id,
-            }
+        # operation == "delete"
+        return await _handle_dead_host_delete(client, server_ctx, host_id)
 
     except Exception as e:
         server_ctx.logger.error(

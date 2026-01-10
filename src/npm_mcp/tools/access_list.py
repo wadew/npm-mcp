@@ -8,12 +8,15 @@ This module provides 2 MCP tools for managing IP-based access control:
 All tools follow FastMCP patterns with ServerContext injection and structured error handling.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from npm_mcp.types import MCPContext
+
+# Type alias
+AccessListResult: TypeAlias = dict[str, Any]
 
 
 def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
@@ -27,6 +30,110 @@ def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
         ServerContext with config, instance_manager, auth_manager, logger
     """
     return ctx.request_context.lifespan_context
+
+
+# =============================================================================
+# Helper Functions
+# =============================================================================
+
+
+def _validate_create_params(
+    name: str | None,
+    items: list[dict[str, str]] | None,
+) -> AccessListResult | None:
+    """Validate create parameters. Returns error dict or None if valid."""
+    if not name:
+        return {"success": False, "error": "name is required for create operation"}
+
+    if items:
+        for item in items:
+            directive = item.get("directive")
+            if directive not in ["allow", "deny"]:
+                return {
+                    "success": False,
+                    "error": f"Invalid directive '{directive}'. Must be 'allow' or 'deny'",
+                }
+
+    return None
+
+
+def _build_create_data(
+    name: str,
+    satisfy_any: bool | None,
+    pass_auth: bool | None,
+    items: list[dict[str, str]] | None,
+    clients: list[dict[str, str]] | None,
+) -> dict[str, Any]:
+    """Build data for create operation."""
+    return {
+        "name": name,
+        "satisfy_any": satisfy_any if satisfy_any is not None else False,
+        "pass_auth": pass_auth if pass_auth is not None else False,
+        "items": items if items is not None else [],
+        "clients": clients if clients is not None else [],
+        "meta": {},
+    }
+
+
+def _build_update_data(
+    name: str | None,
+    satisfy_any: bool | None,
+    pass_auth: bool | None,
+    items: list[dict[str, str]] | None,
+    clients: list[dict[str, str]] | None,
+) -> dict[str, Any]:
+    """Build data for update operation with only provided fields."""
+    data: dict[str, Any] = {}
+    if name is not None:
+        data["name"] = name
+    if satisfy_any is not None:
+        data["satisfy_any"] = satisfy_any
+    if pass_auth is not None:
+        data["pass_auth"] = pass_auth
+    if items is not None:
+        data["items"] = items
+    if clients is not None:
+        data["clients"] = clients
+    return data
+
+
+async def _handle_create(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    data: dict[str, Any],
+) -> AccessListResult:
+    """Handle access list create operation."""
+    response = await client.post("/api/nginx/access-lists", json=data)
+    server_ctx.logger.info("access_list_created", list_id=response.get("id"))
+    return {"success": True, "operation": "create", "access_list": response}
+
+
+async def _handle_update(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    list_id: int,
+    data: dict[str, Any],
+) -> AccessListResult:
+    """Handle access list update operation."""
+    response = await client.put(f"/api/nginx/access-lists/{list_id}", json=data)
+    server_ctx.logger.info("access_list_updated", list_id=list_id)
+    return {"success": True, "operation": "update", "access_list": response}
+
+
+async def _handle_delete(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    list_id: int,
+) -> AccessListResult:
+    """Handle access list delete operation."""
+    await client.delete(f"/api/nginx/access-lists/{list_id}")
+    server_ctx.logger.info("access_list_deleted", list_id=list_id)
+    return {"success": True, "operation": "delete", "list_id": list_id}
+
+
+# =============================================================================
+# MCP Tools
+# =============================================================================
 
 
 async def npm_list_access_lists(
@@ -169,82 +276,43 @@ async def npm_manage_access_list(
     )
 
     try:
-        # Validate required parameters BEFORE getting client
-        if operation == "create":
-            # Validate required parameters for create
-            if not name:
-                return {"success": False, "error": "name is required for create operation"}
-
-            # Validate items if provided
-            if items:
-                for item in items:
-                    directive = item.get("directive")
-                    if directive not in ["allow", "deny"]:
-                        return {
-                            "success": False,
-                            "error": f"Invalid directive '{directive}'. Must be 'allow' or 'deny'",
-                        }
-
-            # Build request data with defaults
-            data: dict[str, Any] = {
-                "name": name,
-                "satisfy_any": satisfy_any if satisfy_any is not None else False,
-                "pass_auth": pass_auth if pass_auth is not None else False,
-                "items": items if items is not None else [],
-                "clients": clients if clients is not None else [],
-                "meta": {},
+        # Validate operation
+        valid_operations = {"create", "update", "delete"}
+        if operation not in valid_operations:
+            return {
+                "success": False,
+                "error": f"Invalid operation '{operation}'. Must be: {', '.join(valid_operations)}",
             }
 
-        elif operation in ["update", "delete"]:
-            # Validate list_id is provided for these operations
+        # Validate parameters based on operation
+        if operation == "create":
+            validation_error = _validate_create_params(name, items)
+            if validation_error:
+                return validation_error
+
+        elif operation in ("update", "delete"):
             if not list_id:
                 return {
                     "success": False,
                     "error": f"list_id is required for {operation} operation",
                 }
 
-        else:
-            return {
-                "success": False,
-                "error": f"Invalid operation '{operation}'. Must be one of: create, update, delete",
-            }
-
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         if operation == "create":
-            # Create access list
-            response = await client.post("/api/nginx/access-lists", json=data)
-            server_ctx.logger.info("access_list_created", list_id=response.get("id"))
+            data = _build_create_data(name, satisfy_any, pass_auth, items, clients)  # type: ignore[arg-type]
+            return await _handle_create(client, server_ctx, data)
 
-            return {"success": True, "operation": "create", "access_list": response}
+        # list_id validated above for update/delete
+        assert list_id is not None
 
-        elif operation == "update":  # noqa: RET505
-            # Build update data (only include provided fields)
-            data = {}
-            if name is not None:
-                data["name"] = name
-            if satisfy_any is not None:
-                data["satisfy_any"] = satisfy_any
-            if pass_auth is not None:
-                data["pass_auth"] = pass_auth
-            if items is not None:
-                data["items"] = items
-            if clients is not None:
-                data["clients"] = clients
+        if operation == "update":
+            data = _build_update_data(name, satisfy_any, pass_auth, items, clients)
+            return await _handle_update(client, server_ctx, list_id, data)
 
-            # Update access list
-            response = await client.put(f"/api/nginx/access-lists/{list_id}", json=data)
-            server_ctx.logger.info("access_list_updated", list_id=list_id)
-
-            return {"success": True, "operation": "update", "access_list": response}
-
-        elif operation == "delete":
-            # Delete access list
-            await client.delete(f"/api/nginx/access-lists/{list_id}")
-            server_ctx.logger.info("access_list_deleted", list_id=list_id)
-
-            return {"success": True, "operation": "delete", "list_id": list_id}
+        # operation == "delete"
+        return await _handle_delete(client, server_ctx, list_id)
 
     except Exception as e:
         server_ctx.logger.error(

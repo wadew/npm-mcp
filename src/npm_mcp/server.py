@@ -123,7 +123,7 @@ def create_server_lifespan() -> Callable[[FastMCP], AsyncIterator[ServerContext]
                 # Shutdown
                 logger.info("MCP server shutting down")
                 await instance_manager.cleanup()
-                await auth_manager.cleanup()
+                auth_manager.cleanup()
     """
 
     @asynccontextmanager
@@ -176,7 +176,7 @@ def create_server_lifespan() -> Callable[[FastMCP], AsyncIterator[ServerContext]
             # Shutdown
             logger.info("MCP server shutting down")
             await instance_manager.cleanup()
-            await auth_manager.cleanup()
+            auth_manager.cleanup()
 
     return server_lifespan  # type: ignore[return-value]
 

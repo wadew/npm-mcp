@@ -16,6 +16,7 @@ from typing import Any, Literal
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from npm_mcp.constants import API_CERTIFICATES
 from npm_mcp.types import MCPContext
 
 
@@ -30,6 +31,205 @@ def get_server_context(ctx: MCPContext) -> Any:  # noqa: ANN401
         ServerContext with config, instance_manager, auth_manager, logger
     """
     return ctx.request_context.lifespan_context
+
+
+# =============================================================================
+# Helper Functions for Certificate Operations
+# =============================================================================
+
+
+def _parse_expiration_date(expires_on_str: str | None) -> datetime | None:
+    """Parse certificate expiration date string to datetime."""
+    if not expires_on_str:
+        return None
+    try:
+        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
+        if expires_on.tzinfo is None:
+            expires_on = expires_on.replace(tzinfo=UTC)
+        return expires_on
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+def _is_expiring_soon(cert: dict[str, Any], threshold_date: datetime) -> bool:
+    """Check if certificate expires before threshold date."""
+    expires_on = _parse_expiration_date(cert.get("expires_on"))
+    return expires_on is not None and expires_on < threshold_date
+
+
+def _validate_create_params(
+    provider: str | None,
+    nice_name: str | None,
+    domain_names: list[str] | None,
+) -> dict[str, Any] | None:
+    """Validate required params for create. Returns error dict or None."""
+    if not provider:
+        return {"success": False, "error": "provider is required for create operation"}
+    if provider not in ["letsencrypt", "custom"]:
+        return {
+            "success": False,
+            "error": f"Invalid provider '{provider}'. Must be 'letsencrypt' or 'custom'",
+        }
+    if not nice_name:
+        return {"success": False, "error": "nice_name is required for create operation"}
+    if not domain_names:
+        return {"success": False, "error": "domain_names is required for create operation"}
+    return None
+
+
+def _build_letsencrypt_data(
+    base_data: dict[str, Any],
+    *,
+    letsencrypt_email: str | None,
+    letsencrypt_agree_tos: bool | None,
+    dns_challenge: bool | None,
+    dns_provider: str | None,
+    dns_credentials: dict[str, Any] | str | None,
+    propagation_seconds: int | None,
+) -> dict[str, Any] | None:
+    """Build letsencrypt-specific data. Returns error dict or None (modifies base_data)."""
+    if not letsencrypt_email:
+        return {
+            "success": False,
+            "error": "letsencrypt_email is required for Let's Encrypt certificates",
+        }
+    base_data["meta"]["letsencrypt_email"] = letsencrypt_email
+    base_data["meta"]["letsencrypt_agree"] = letsencrypt_agree_tos or True
+
+    if dns_challenge:
+        base_data["meta"]["dns_challenge"] = True
+        if dns_provider:
+            base_data["meta"]["dns_provider"] = dns_provider
+        if dns_credentials:
+            if isinstance(dns_credentials, dict):
+                base_data["meta"]["dns_provider_credentials"] = json.dumps(dns_credentials)
+            else:
+                base_data["meta"]["dns_provider_credentials"] = dns_credentials
+        if propagation_seconds:
+            base_data["meta"]["propagation_seconds"] = propagation_seconds
+    else:
+        base_data["meta"]["dns_challenge"] = False
+    return None
+
+
+def _build_custom_cert_data(
+    base_data: dict[str, Any],
+    custom_certificate: str | None,
+    custom_certificate_key: str | None,
+) -> dict[str, Any] | None:
+    """Build custom certificate data. Returns error dict or None on success."""
+    if not custom_certificate or not custom_certificate_key:
+        return {
+            "success": False,
+            "error": (
+                "custom_certificate and custom_certificate_key are required for custom certificates"
+            ),
+        }
+    base_data["certificate"] = custom_certificate
+    base_data["certificate_key"] = custom_certificate_key
+    return None
+
+
+async def _handle_create_cert(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    *,
+    provider: str,
+    nice_name: str,
+    domain_names: list[str],
+    letsencrypt_email: str | None,
+    letsencrypt_agree_tos: bool | None,
+    dns_challenge: bool | None,
+    dns_provider: str | None,
+    dns_credentials: dict[str, Any] | str | None,
+    propagation_seconds: int | None,
+    custom_certificate: str | None,
+    custom_certificate_key: str | None,
+) -> dict[str, Any]:
+    """Handle certificate create operation."""
+    data: dict[str, Any] = {
+        "provider": provider,
+        "nice_name": nice_name,
+        "domain_names": domain_names,
+        "meta": {},
+    }
+
+    if provider == "letsencrypt":
+        error = _build_letsencrypt_data(
+            data,
+            letsencrypt_email=letsencrypt_email,
+            letsencrypt_agree_tos=letsencrypt_agree_tos,
+            dns_challenge=dns_challenge,
+            dns_provider=dns_provider,
+            dns_credentials=dns_credentials,
+            propagation_seconds=propagation_seconds,
+        )
+        if error:
+            return error
+    else:  # custom
+        error = _build_custom_cert_data(data, custom_certificate, custom_certificate_key)
+        if error:
+            return error
+
+    raw_response = await client.post(API_CERTIFICATES, json=data)
+    if raw_response is None:
+        return {"success": False, "error": "HTTP client returned None response"}
+    response = raw_response.json()
+    server_ctx.logger.info("certificate_created", cert_id=response.get("id"))
+
+    return {"success": True, "operation": "create", "certificate": response}
+
+
+async def _handle_update_cert(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    cert_id: int,
+    *,
+    nice_name: str | None,
+    domain_names: list[str] | None,
+) -> dict[str, Any]:
+    """Handle certificate update operation."""
+    data: dict[str, Any] = {}
+    if nice_name is not None:
+        data["nice_name"] = nice_name
+    if domain_names is not None:
+        data["domain_names"] = domain_names
+
+    raw_response = await client.put(f"{API_CERTIFICATES}/{cert_id}", json=data)
+    response = raw_response.json()
+    server_ctx.logger.info("certificate_updated", cert_id=cert_id)
+
+    return {"success": True, "operation": "update", "certificate": response}
+
+
+async def _handle_renew_cert(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    cert_id: int,
+) -> dict[str, Any]:
+    """Handle certificate renew operation."""
+    raw_response = await client.post(f"{API_CERTIFICATES}/{cert_id}/renew")
+    response = raw_response.json()
+    server_ctx.logger.info("certificate_renewed", cert_id=cert_id)
+
+    return {"success": True, "operation": "renew", "certificate": response}
+
+
+async def _handle_delete_cert(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    cert_id: int,
+) -> dict[str, Any]:
+    """Handle certificate delete operation."""
+    await client.delete(f"{API_CERTIFICATES}/{cert_id}")
+    server_ctx.logger.info("certificate_deleted", cert_id=cert_id)
+
+    return {"success": True, "operation": "delete", "cert_id": cert_id}
+
+
+# =============================================================================
+# MCP Tools
+# =============================================================================
 
 
 async def npm_list_certificates(
@@ -84,7 +284,7 @@ async def npm_list_certificates(
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         # Fetch all certificates from NPM API
-        raw_response = await client.get("/api/nginx/certificates")
+        raw_response = await client.get(API_CERTIFICATES)
         response = raw_response.json()
 
         # Ensure response is a list
@@ -108,42 +308,17 @@ async def npm_list_certificates(
                 )
             ]
 
-        # Calculate expiring soon count
-        expiring_soon_count = 0
-        if days_threshold:
-            threshold_date = datetime.now(UTC) + timedelta(days=days_threshold)
-            for cert in certificates:
-                expires_on_str = cert.get("expires_on")
-                if expires_on_str:
-                    try:
-                        # Parse ISO format and ensure timezone awareness
-                        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
-                        # Make naive datetimes timezone-aware (assume UTC)
-                        if expires_on.tzinfo is None:
-                            expires_on = expires_on.replace(tzinfo=UTC)
-                        if expires_on < threshold_date:
-                            expiring_soon_count += 1
-                    except (ValueError, AttributeError, TypeError):
-                        pass
+        # Calculate threshold date and expiring counts using helper
+        threshold_date = datetime.now(UTC) + timedelta(days=days_threshold or 30)
+        expiring_soon_count = sum(
+            1 for cert in certificates if _is_expiring_soon(cert, threshold_date)
+        )
 
         # Filter by expiring soon if specified
-        if expiring_soon and days_threshold:
-            threshold_date = datetime.now(UTC) + timedelta(days=days_threshold)
-            filtered_certs = []
-            for cert in certificates:
-                expires_on_str = cert.get("expires_on")
-                if expires_on_str:
-                    try:
-                        # Parse ISO format and ensure timezone awareness
-                        expires_on = datetime.fromisoformat(expires_on_str.replace("Z", "+00:00"))
-                        # Make naive datetimes timezone-aware (assume UTC)
-                        if expires_on.tzinfo is None:
-                            expires_on = expires_on.replace(tzinfo=UTC)
-                        if expires_on < threshold_date:
-                            filtered_certs.append(cert)
-                    except (ValueError, AttributeError, TypeError):
-                        pass
-            certificates = filtered_certs
+        if expiring_soon:
+            certificates = [
+                cert for cert in certificates if _is_expiring_soon(cert, threshold_date)
+            ]
 
         server_ctx.logger.info(
             "tool_success",
@@ -238,131 +413,59 @@ async def npm_manage_certificate(
     )
 
     try:
-        # Validate required parameters BEFORE getting client
+        # Validate parameters BEFORE getting client
         if operation == "create":
-            # Validate required parameters for create
-            if not provider:
-                return {"success": False, "error": "provider is required for create operation"}
-            if provider not in ["letsencrypt", "custom"]:
-                return {
-                    "success": False,
-                    "error": f"Invalid provider '{provider}'. Must be 'letsencrypt' or 'custom'",
-                }
-            if not nice_name:
-                return {"success": False, "error": "nice_name is required for create operation"}
-            if not domain_names:
-                return {
-                    "success": False,
-                    "error": "domain_names is required for create operation",
-                }
-
-            # Build request data
-            data: dict[str, Any] = {
-                "provider": provider,
-                "nice_name": nice_name,
-                "domain_names": domain_names,
-                "meta": {},
-            }
-
-            # Add Let's Encrypt specific fields
-            if provider == "letsencrypt":
-                if not letsencrypt_email:
-                    return {
-                        "success": False,
-                        "error": "letsencrypt_email is required for Let's Encrypt certificates",
-                    }
-                data["meta"]["letsencrypt_email"] = letsencrypt_email
-                data["meta"]["letsencrypt_agree"] = letsencrypt_agree_tos or True
-
-                # DNS challenge configuration
-                if dns_challenge:
-                    data["meta"]["dns_challenge"] = True
-                    if dns_provider:
-                        data["meta"]["dns_provider"] = dns_provider
-                    if dns_credentials:
-                        # Convert dict to JSON string if needed
-                        # (MCP framework may parse JSON params)
-                        if isinstance(dns_credentials, dict):
-                            data["meta"]["dns_provider_credentials"] = json.dumps(dns_credentials)
-                        else:
-                            data["meta"]["dns_provider_credentials"] = dns_credentials
-                    if propagation_seconds:
-                        data["meta"]["propagation_seconds"] = propagation_seconds
-                else:
-                    data["meta"]["dns_challenge"] = False
-
-            # Add custom certificate fields
-            elif provider == "custom":
-                if not custom_certificate or not custom_certificate_key:
-                    return {
-                        "success": False,
-                        "error": (
-                            "custom_certificate and custom_certificate_key are "
-                            "required for custom certificates"
-                        ),
-                    }
-                data["certificate"] = custom_certificate
-                data["certificate_key"] = custom_certificate_key
-
-        elif operation in ["update", "renew", "delete"]:
-            # Validate cert_id is provided for these operations
+            validation_error = _validate_create_params(provider, nice_name, domain_names)
+            if validation_error:
+                return validation_error
+        elif operation in ("update", "renew", "delete"):
             if not cert_id:
-                return {
-                    "success": False,
-                    "error": f"cert_id is required for {operation} operation",
-                }
-
+                return {"success": False, "error": f"cert_id is required for {operation} operation"}
         else:
+            valid_ops = "create, update, delete, renew"
             return {
                 "success": False,
-                "error": (
-                    f"Invalid operation '{operation}'. "
-                    "Must be one of: create, update, delete, renew"
-                ),
+                "error": f"Invalid operation '{operation}'. Must be: {valid_ops}",
             }
 
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
+        # Route to appropriate handler based on operation
         if operation == "create":
-            # Create certificate
-            raw_response = await client.post("/api/nginx/certificates", json=data)
-            if raw_response is None:
-                return {"success": False, "error": "HTTP client returned None response"}
-            response = raw_response.json()
-            server_ctx.logger.info("certificate_created", cert_id=response.get("id"))
+            return await _handle_create_cert(
+                client,
+                server_ctx,
+                provider=provider,  # type: ignore[arg-type]
+                nice_name=nice_name,  # type: ignore[arg-type]
+                domain_names=domain_names,  # type: ignore[arg-type]
+                letsencrypt_email=letsencrypt_email,
+                letsencrypt_agree_tos=letsencrypt_agree_tos,
+                dns_challenge=dns_challenge,
+                dns_provider=dns_provider,
+                dns_credentials=dns_credentials,
+                propagation_seconds=propagation_seconds,
+                custom_certificate=custom_certificate,
+                custom_certificate_key=custom_certificate_key,
+            )
 
-            return {"success": True, "operation": "create", "certificate": response}
+        # cert_id validated above for update/renew/delete operations
+        assert cert_id is not None
 
-        elif operation == "update":  # noqa: RET505
-            # Build update data (only include provided fields)
-            data = {}
-            if nice_name is not None:
-                data["nice_name"] = nice_name
-            if domain_names is not None:
-                data["domain_names"] = domain_names
+        if operation == "update":
+            return await _handle_update_cert(
+                client,
+                server_ctx,
+                cert_id,
+                nice_name=nice_name,
+                domain_names=domain_names,
+            )
 
-            # Update certificate
-            raw_response = await client.put(f"/api/nginx/certificates/{cert_id}", json=data)
-            response = raw_response.json()
-            server_ctx.logger.info("certificate_updated", cert_id=cert_id)
+        if operation == "renew":
+            return await _handle_renew_cert(client, server_ctx, cert_id)
 
-            return {"success": True, "operation": "update", "certificate": response}
-
-        elif operation == "renew":
-            # Renew certificate
-            raw_response = await client.post(f"/api/nginx/certificates/{cert_id}/renew")
-            response = raw_response.json()
-            server_ctx.logger.info("certificate_renewed", cert_id=cert_id)
-
-            return {"success": True, "operation": "renew", "certificate": response}
-
-        elif operation == "delete":
-            # Delete certificate
-            await client.delete(f"/api/nginx/certificates/{cert_id}")
-            server_ctx.logger.info("certificate_deleted", cert_id=cert_id)
-
-            return {"success": True, "operation": "delete", "cert_id": cert_id}
+        # operation == "delete"
+        return await _handle_delete_cert(client, server_ctx, cert_id)
 
     except Exception as e:
         server_ctx.logger.error(
@@ -468,7 +571,7 @@ async def npm_validate_certificate(
 
         # Attempt to call NPM validation endpoint (may not exist)
         try:
-            raw_response = await client.post("/api/nginx/certificates/validate", json=data)
+            raw_response = await client.post(f"{API_CERTIFICATES}/validate", json=data)
             response = raw_response.json()
             if isinstance(response, dict):
                 validation_results = response.get("validation_results", [])

@@ -132,7 +132,7 @@ class BatchProcessor:
 
         # Handle dry-run mode
         if self.config.dry_run:
-            results = await self._simulate_dry_run(items)
+            results = self._simulate_dry_run(items)
         else:
             # Process items in batches
             results = await self._process_items_in_batches(items, process_fn)
@@ -244,7 +244,7 @@ class BatchProcessor:
                 error=str(e),
             )
 
-    async def _simulate_dry_run(self, items: list[dict[str, Any]]) -> list[BulkOperationItemResult]:
+    def _simulate_dry_run(self, items: list[dict[str, Any]]) -> list[BulkOperationItemResult]:
         """
         Simulate dry-run mode by creating SKIPPED results.
 

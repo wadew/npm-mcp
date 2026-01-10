@@ -26,7 +26,7 @@ def test_smoke_test() -> None:
 
     This test will be removed when Phase 1 implementation begins.
     """
-    assert True  # Basic assertion to ensure test infrastructure works
+    assert True  # Smoke test verifies test runner is working
 
 
 def test_import_main_package() -> None:

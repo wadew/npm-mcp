@@ -21,6 +21,7 @@ import structlog
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from npm_mcp.constants import API_USERS, REDACTED
 from npm_mcp.types import MCPContext
 
 # Initialize logger for this module
@@ -70,7 +71,7 @@ def _mask_sensitive_data(data: dict[str, Any]) -> dict[str, Any]:
 
     for key in masked:
         if key.lower() in sensitive_keys:
-            masked[key] = "***REDACTED***"
+            masked[key] = REDACTED
         elif isinstance(masked[key], dict):
             masked[key] = _mask_sensitive_data(masked[key])
         elif isinstance(masked[key], list):
@@ -97,8 +98,134 @@ def _validate_email(email: str) -> bool:
     return bool(re.match(pattern, email))
 
 
+def _remove_sensitive_fields(response: dict[str, Any]) -> dict[str, Any]:
+    """Remove password/secret fields from response."""
+    return {k: v for k, v in response.items() if k not in {"password", "secret"}}
+
+
+def _sanitize_error_message(
+    error_msg: str,
+    password: str | None,
+    current_password: str | None,
+    new_password: str | None,
+) -> str:
+    """Remove any passwords that might appear in error message."""
+    if password and password in error_msg:
+        error_msg = error_msg.replace(password, REDACTED)
+    if current_password and current_password in error_msg:
+        error_msg = error_msg.replace(current_password, REDACTED)
+    if new_password and new_password in error_msg:
+        error_msg = error_msg.replace(new_password, REDACTED)
+    return error_msg
+
+
+async def _handle_create_user(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    *,
+    name: str,
+    email: str,
+    password: str,
+    is_admin: bool,
+    is_disabled: bool,
+) -> dict[str, Any]:
+    """Handle user create operation."""
+    request_body: dict[str, Any] = {
+        "email": email,
+        "name": name,
+        "secret": password,
+        "is_disabled": is_disabled,
+    }
+    if is_admin:
+        request_body["roles"] = ["admin"]
+
+    masked_body = _mask_sensitive_data(request_body)
+    server_ctx.logger.debug("api_request", endpoint=API_USERS, method="POST", body=masked_body)
+
+    response = await client.post(API_USERS, json=request_body)
+    safe_response = _remove_sensitive_fields(response)
+
+    server_ctx.logger.info(
+        "tool_success", tool="npm_manage_user", operation="create", user_id=response.get("id")
+    )
+    return {"success": True, "operation": "create", "user": safe_response}
+
+
+async def _handle_update_user(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    user_id: int,
+    *,
+    name: str | None,
+    email: str | None,
+    is_admin: bool | None,
+    is_disabled: bool | None,
+) -> dict[str, Any]:
+    """Handle user update operation."""
+    request_body: dict[str, Any] = {}
+    if name is not None:
+        request_body["name"] = name
+    if email is not None:
+        request_body["email"] = email
+    if is_disabled is not None:
+        request_body["is_disabled"] = is_disabled
+    if is_admin is not None:
+        request_body["roles"] = ["admin"] if is_admin else []
+
+    response = await client.put(f"{API_USERS}/{user_id}", json=request_body)
+    safe_response = _remove_sensitive_fields(response)
+
+    server_ctx.logger.info(
+        "tool_success", tool="npm_manage_user", operation="update", user_id=user_id
+    )
+    return {"success": True, "operation": "update", "user": safe_response}
+
+
+async def _handle_delete_user(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    user_id: int,
+) -> dict[str, Any]:
+    """Handle user delete operation."""
+    await client.delete(f"{API_USERS}/{user_id}")
+
+    server_ctx.logger.info(
+        "tool_success", tool="npm_manage_user", operation="delete", user_id=user_id
+    )
+    return {"success": True, "operation": "delete", "message": "User deleted successfully"}
+
+
+async def _handle_change_password(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    user_id: int,
+    current_password: str,
+    new_password: str,
+) -> dict[str, Any]:
+    """Handle user password change operation."""
+    request_body = {"type": "password", "current": current_password, "secret": new_password}
+
+    server_ctx.logger.debug(
+        "api_request",
+        endpoint=f"{API_USERS}/{user_id}",
+        method="PUT",
+        body={"type": "password", "current": REDACTED, "secret": REDACTED},
+    )
+
+    await client.put(f"{API_USERS}/{user_id}", json=request_body)
+
+    server_ctx.logger.info(
+        "tool_success", tool="npm_manage_user", operation="change_password", user_id=user_id
+    )
+    return {
+        "success": True,
+        "operation": "change_password",
+        "message": "Password changed successfully",
+    }
+
+
 # =============================================================================
-# User Tools
+# MCP Tools
 # =============================================================================
 
 
@@ -148,7 +275,7 @@ async def npm_list_users(
         client = await server_ctx.instance_manager.get_client(instance_name)
 
         # Fetch all users from NPM API
-        response = await client.get("/api/users")
+        response = await client.get(API_USERS)
 
         # Ensure response is a list
         users = response if isinstance(response, list) else []
@@ -291,221 +418,82 @@ async def npm_manage_user(
     server_ctx = get_server_context(ctx)
 
     # Log operation WITHOUT sensitive data
-    log_data = {
-        "tool": "npm_manage_user",
-        "operation": operation,
-        "instance": instance_name or "active",
-        "user_id": user_id,
-        "email": email,
-    }
-    server_ctx.logger.info("tool_operation", **log_data)
+    server_ctx.logger.info(
+        "tool_operation",
+        tool="npm_manage_user",
+        operation=operation,
+        instance=instance_name or "active",
+        user_id=user_id,
+        email=email,
+    )
 
     try:
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
-        # ===== CREATE OPERATION =====
+        # Route to appropriate handler based on operation
         if operation == "create":
-            # Validate required fields
             if not name or not email or not password:
-                error_msg = "Missing required fields for create: name, email, password"
-                server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
-                return {"success": False, "error": error_msg}
-
-            # Validate email format
+                return {
+                    "success": False,
+                    "error": "Missing required fields for create: name, email, password",
+                }
             if not _validate_email(email):
-                error_msg = f"Invalid email format: {email}"
-                server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
-                return {"success": False, "error": error_msg}
-
-            # Build request body (NPM uses 'secret' for password)
-            request_body = {
-                "email": email,
-                "name": name,
-                "secret": password,  # NPM API uses 'secret' instead of 'password'
-                "is_disabled": is_disabled,
-            }
-
-            # Add admin role if requested
-            if is_admin:
-                request_body["roles"] = ["admin"]
-
-            # SECURITY: Create masked version for logging
-            masked_body = _mask_sensitive_data(request_body)
-            server_ctx.logger.debug(
-                "api_request",
-                endpoint="/api/users",
-                method="POST",
-                body=masked_body,
+                return {"success": False, "error": f"Invalid email format: {email}"}
+            return await _handle_create_user(
+                client,
+                server_ctx,
+                name=name,
+                email=email,
+                password=password,
+                is_admin=is_admin,
+                is_disabled=is_disabled,
             )
 
-            # Create user via NPM API
-            response = await client.post("/api/users", json=request_body)
+        # Operations requiring user_id
+        if user_id is None:
+            return {"success": False, "error": f"Missing required field for {operation}: user_id"}
 
-            # Remove password from response
-            safe_response = {k: v for k, v in response.items() if k not in {"password", "secret"}}
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_user",
-                operation="create",
-                user_id=response.get("id"),
-            )
-
-            return {
-                "success": True,
-                "operation": "create",
-                "user": safe_response,
-            }
-
-        # ===== UPDATE OPERATION =====
         if operation == "update":
-            # Validate required fields
-            if user_id is None:
-                error_msg = "Missing required field for update: user_id"
-                server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
-                return {"success": False, "error": error_msg}
-
-            # Build request body with only provided fields
-            request_body = {}
-            if name is not None:
-                request_body["name"] = name
-            if email is not None:
-                if not _validate_email(email):
-                    error_msg = f"Invalid email format: {email}"
-                    server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
-                    return {"success": False, "error": error_msg}
-                request_body["email"] = email
-            if is_disabled is not None:
-                request_body["is_disabled"] = is_disabled
-
-            # Update admin role if specified
-            if is_admin is not None:
-                request_body["roles"] = ["admin"] if is_admin else []
-
-            # Update user via NPM API
-            response = await client.put(f"/api/users/{user_id}", json=request_body)
-
-            # Remove password from response
-            safe_response = {k: v for k, v in response.items() if k not in {"password", "secret"}}
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_user",
-                operation="update",
-                user_id=user_id,
+            if email is not None and not _validate_email(email):
+                return {"success": False, "error": f"Invalid email format: {email}"}
+            return await _handle_update_user(
+                client,
+                server_ctx,
+                user_id,
+                name=name,
+                email=email,
+                is_admin=is_admin,
+                is_disabled=is_disabled,
             )
 
-            return {
-                "success": True,
-                "operation": "update",
-                "user": safe_response,
-            }
-
-        # ===== DELETE OPERATION =====
         if operation == "delete":
-            # Validate required fields
-            if user_id is None:
-                error_msg = "Missing required field for delete: user_id"
-                server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
-                return {"success": False, "error": error_msg}
+            return await _handle_delete_user(client, server_ctx, user_id)
 
-            # Delete user via NPM API
-            await client.delete(f"/api/users/{user_id}")
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_user",
-                operation="delete",
-                user_id=user_id,
-            )
-
+        # operation == "change_password"
+        if not current_password or not new_password:
             return {
-                "success": True,
-                "operation": "delete",
-                "message": "User deleted successfully",
+                "success": False,
+                "error": "change_password requires: current_password, new_password",
             }
-
-        # ===== CHANGE PASSWORD OPERATION =====
-        if operation == "change_password":
-            # Validate required fields
-            if user_id is None or not current_password or not new_password:
-                error_msg = (
-                    "Missing required fields for change_password: "
-                    "user_id, current_password, new_password"
-                )
-                server_ctx.logger.error("tool_error", tool="npm_manage_user", error=error_msg)
-                return {"success": False, "error": error_msg}
-
-            # Build request body for password change
-            # Note: NPM API may vary - trying common patterns
-            request_body = {
-                "type": "password",
-                "current": current_password,
-                "secret": new_password,
-            }
-
-            # SECURITY: Log without passwords
-            server_ctx.logger.debug(
-                "api_request",
-                endpoint=f"/api/users/{user_id}",
-                method="PUT",
-                body={"type": "password", "current": "***REDACTED***", "secret": "***REDACTED***"},
-            )
-
-            # Change password via NPM API
-            await client.put(f"/api/users/{user_id}", json=request_body)
-
-            server_ctx.logger.info(
-                "tool_success",
-                tool="npm_manage_user",
-                operation="change_password",
-                user_id=user_id,
-            )
-
-            return {
-                "success": True,
-                "operation": "change_password",
-                "message": "Password changed successfully",
-            }
+        return await _handle_change_password(
+            client, server_ctx, user_id, current_password, new_password
+        )
 
     except ValueError as e:
-        # Instance not found
         error_msg = f"Failed to {operation} user: {e!s}"
         server_ctx.logger.error(
-            "tool_error",
-            tool="npm_manage_user",
-            operation=operation,
-            error=error_msg,
+            "tool_error", tool="npm_manage_user", operation=operation, error=error_msg
         )
-        return {
-            "success": False,
-            "error": error_msg,
-        }
+        return {"success": False, "error": error_msg}
 
     except Exception as e:
-        # Generic error handling
         error_msg = f"Failed to {operation} user: {type(e).__name__}: {e!s}"
-
-        # SECURITY: Ensure error message doesn't contain passwords
-        # Check if any password might be in the error message
-        if password and password in error_msg:
-            error_msg = error_msg.replace(password, "***REDACTED***")
-        if current_password and current_password in error_msg:
-            error_msg = error_msg.replace(current_password, "***REDACTED***")
-        if new_password and new_password in error_msg:
-            error_msg = error_msg.replace(new_password, "***REDACTED***")
-
+        error_msg = _sanitize_error_message(error_msg, password, current_password, new_password)
         server_ctx.logger.error(
-            "tool_error",
-            tool="npm_manage_user",
-            operation=operation,
-            error=error_msg,
+            "tool_error", tool="npm_manage_user", operation=operation, error=error_msg
         )
-        return {
-            "success": False,
-            "error": error_msg,
-        }
+        return {"success": False, "error": error_msg}
 
 
 def register_user_tools(mcp: FastMCP) -> None:

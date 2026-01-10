@@ -97,6 +97,48 @@ async def _get_instance_client(ctx: MCPContext, instance_name: str | None = None
     return await server_ctx.instance_manager.get_client(instance_name)
 
 
+def _build_audit_log_params(
+    start_date: str | None,
+    end_date: str | None,
+    user_id: int | None,
+    action_filter: str | None,
+    page: int | None,
+    limit: int | None,
+) -> dict[str, Any]:
+    """Build query parameters for audit log request."""
+    params: dict[str, Any] = {}
+    if start_date:
+        params["start_date"] = start_date
+    if end_date:
+        params["end_date"] = end_date
+    if user_id is not None:
+        params["user_id"] = user_id
+    if action_filter:
+        params["action_filter"] = action_filter
+    if page is not None:
+        params["page"] = page
+    if limit is not None:
+        params["limit"] = limit
+    return params
+
+
+def _process_audit_log_response(audit_logs: Any) -> dict[str, Any]:  # noqa: ANN401
+    """Process audit log API response into standard format."""
+    if isinstance(audit_logs, list):
+        return {"success": True, "audit_logs": audit_logs, "total": len(audit_logs)}
+
+    result = {
+        "success": True,
+        "audit_logs": audit_logs.get("logs", audit_logs),
+        "total": audit_logs.get("total", len(audit_logs.get("logs", []))),
+    }
+    if "page" in audit_logs:
+        result["page"] = audit_logs["page"]
+    if "pages" in audit_logs:
+        result["pages"] = audit_logs["pages"]
+    return result
+
+
 def _validate_time_range(time_range: str) -> bool:
     """
     Validate time range is one of the allowed values.
@@ -393,61 +435,21 @@ async def npm_get_audit_logs(
     )
 
     try:
-        # Validate date formats if provided
         if start_date:
             _validate_iso_date(start_date)
         if end_date:
             _validate_iso_date(end_date)
 
-        # Get NPM client
         client = await _get_instance_client(ctx, instance_name)
-
-        # Build query parameters
-        params: dict[str, Any] = {}
-        if start_date:
-            params["start_date"] = start_date
-        if end_date:
-            params["end_date"] = end_date
-        if user_id is not None:
-            params["user_id"] = user_id
-        if action_filter:
-            params["action_filter"] = action_filter
-        if page is not None:
-            params["page"] = page
-        if limit is not None:
-            params["limit"] = limit
-
-        # Fetch audit logs from NPM API
+        params = _build_audit_log_params(start_date, end_date, user_id, action_filter, page, limit)
         response = await client.get("/api/audit-log", params=params)
-        audit_logs = response.json()
-
-        # Handle both array response and paginated response
-        if isinstance(audit_logs, list):
-            # Simple array response
-            total = len(audit_logs)
-            result = {
-                "success": True,
-                "audit_logs": audit_logs,
-                "total": total,
-            }
-        else:
-            # Paginated response
-            result = {
-                "success": True,
-                "audit_logs": audit_logs.get("logs", audit_logs),
-                "total": audit_logs.get("total", len(audit_logs.get("logs", []))),
-            }
-            if "page" in audit_logs:
-                result["page"] = audit_logs["page"]
-            if "pages" in audit_logs:
-                result["pages"] = audit_logs["pages"]
+        result = _process_audit_log_response(response.json())
 
         logger.info(
             "tool.get_audit_logs.success",
             instance_name=instance_name or "active",
             total_logs=result["total"],
         )
-
         return result
 
     except ValueError as e:

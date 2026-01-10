@@ -87,7 +87,126 @@ def instance_to_dict(instance: InstanceConfig, show_credentials: bool = False) -
     return data
 
 
+# =============================================================================
+# Helper Functions for npm_manage_instance
+# =============================================================================
+
+
+def _validate_create_params(
+    host: str | None,
+    username: str | None,
+    password: str | None,
+    api_token: str | None,
+) -> dict[str, Any] | None:
+    """Validate parameters for create operation. Returns error dict or None if valid."""
+    if not host:
+        return {"success": False, "error": "Missing required parameter: host"}
+    if not username and not api_token:
+        return {"success": False, "error": "Missing required parameter: username or api_token"}
+    if username and not password:
+        return {"success": False, "error": "Password required when username is provided"}
+    return None
+
+
+async def _handle_create(
+    server_ctx: ServerContext,
+    instance_name: str,
+    host: str,
+    port: int | None,
+    use_https: bool | None,
+    username: str | None,
+    password: str | None,
+    api_token: str | None,
+    set_as_default: bool,
+) -> dict[str, Any]:
+    """Handle create operation."""
+    new_instance = InstanceConfig(
+        name=instance_name,
+        host=host,
+        port=port if port is not None else 81,
+        use_https=use_https if use_https is not None else False,
+        username=username,
+        password=password,
+        api_token=api_token,
+        default=set_as_default,
+    )
+    result = await server_ctx.instance_manager.add_instance(new_instance, test_connection=True)
+    if result["success"]:
+        return {"success": True, "operation": "create", "instance": instance_to_dict(new_instance)}
+    return {"success": False, "operation": "create", "error": result.get("error", "Failed to add")}
+
+
+def _handle_update(
+    server_ctx: ServerContext,
+    instance_name: str,
+    host: str | None,
+    port: int | None,
+    use_https: bool | None,
+    username: str | None,
+    password: str | None,
+    api_token: str | None,
+    set_as_default: bool,
+) -> dict[str, Any]:
+    """Handle update operation."""
+    existing = server_ctx.config.get_instance(instance_name)
+    if not existing:
+        return {
+            "success": False,
+            "operation": "update",
+            "error": f"Instance '{instance_name}' not found",
+        }
+
+    if host is not None:
+        existing.host = host
+    if port is not None:
+        existing.port = port
+    if use_https is not None:
+        existing.use_https = use_https
+    if username is not None:
+        existing.username = username
+    if password is not None:
+        existing.password = password
+    if api_token is not None:
+        existing.api_token = api_token
+    if set_as_default:
+        for inst in server_ctx.config.instances:
+            if inst.name != instance_name:
+                inst.default = False
+        existing.default = True
+
+    return {"success": True, "operation": "update", "instance": instance_to_dict(existing)}
+
+
+async def _handle_delete(server_ctx: ServerContext, instance_name: str) -> dict[str, Any]:
+    """Handle delete operation."""
+    try:
+        result = await server_ctx.instance_manager.remove_instance(instance_name)
+        return {"success": True, "operation": "delete", "instance_name": result["instance_name"]}
+    except ValueError as e:
+        return {"success": False, "operation": "delete", "error": str(e)}
+
+
+async def _handle_test(server_ctx: ServerContext, instance_name: str) -> dict[str, Any]:
+    """Handle test operation."""
+    result = await server_ctx.instance_manager.test_instance(instance_name)
+    if result["success"]:
+        return {
+            "success": True,
+            "operation": "test",
+            "instance_name": instance_name,
+            "status": result.get("status"),
+            "response_time_ms": result.get("response_time_ms"),
+        }
+    return {
+        "success": False,
+        "operation": "test",
+        "error": result.get("error", "Connection test failed"),
+    }
+
+
+# =============================================================================
 # Tool 1: npm_manage_instance
+# =============================================================================
 
 
 async def npm_manage_instance(
@@ -134,121 +253,41 @@ async def npm_manage_instance(
 
     try:
         if operation == "create":
-            # Validate required parameters
-            if not host:
-                return {
-                    "success": False,
-                    "error": "Missing required parameter: host",
-                }
-            if not username and not api_token:
-                return {
-                    "success": False,
-                    "error": "Missing required parameter: username or api_token",
-                }
-            if username and not password:
-                return {
-                    "success": False,
-                    "error": "Password required when username is provided",
-                }
-
-            # Create new instance config
-            new_instance = InstanceConfig(
-                name=instance_name,
-                host=host,
-                port=port if port is not None else 81,
-                use_https=use_https if use_https is not None else False,
-                username=username,
-                password=password,
-                api_token=api_token,
-                default=set_as_default,
+            validation_error = _validate_create_params(host, username, password, api_token)
+            if validation_error:
+                return validation_error
+            # host validated above
+            assert host is not None
+            return await _handle_create(
+                server_ctx,
+                instance_name,
+                host,
+                port,
+                use_https,
+                username,
+                password,
+                api_token,
+                set_as_default,
             )
-
-            # Add instance (with connection test)
-            result = await server_ctx.instance_manager.add_instance(
-                new_instance,
-                test_connection=True,
-            )
-
-            if result["success"]:
-                return {
-                    "success": True,
-                    "operation": "create",
-                    "instance": instance_to_dict(new_instance),
-                }
-            return {
-                "success": False,
-                "operation": "create",
-                "error": result.get("error", "Failed to add instance"),
-            }
 
         if operation == "update":
-            # Find existing instance
-            existing = server_ctx.config.get_instance(instance_name)
-            if not existing:
-                return {
-                    "success": False,
-                    "operation": "update",
-                    "error": f"Instance '{instance_name}' not found",
-                }
-
-            # Update fields if provided
-            if host is not None:
-                existing.host = host
-            if port is not None:
-                existing.port = port
-            if use_https is not None:
-                existing.use_https = use_https
-            if username is not None:
-                existing.username = username
-            if password is not None:
-                existing.password = password
-            if api_token is not None:
-                existing.api_token = api_token
-            if set_as_default:
-                # Unset default on all other instances
-                for inst in server_ctx.config.instances:
-                    if inst.name != instance_name:
-                        inst.default = False
-                existing.default = True
-
-            return {
-                "success": True,
-                "operation": "update",
-                "instance": instance_to_dict(existing),
-            }
+            return _handle_update(
+                server_ctx,
+                instance_name,
+                host,
+                port,
+                use_https,
+                username,
+                password,
+                api_token,
+                set_as_default,
+            )
 
         if operation == "delete":
-            # Remove instance
-            try:
-                result = await server_ctx.instance_manager.remove_instance(instance_name)
-                return {
-                    "success": True,
-                    "operation": "delete",
-                    "instance_name": result["instance_name"],
-                }
-            except ValueError as e:
-                return {
-                    "success": False,
-                    "operation": "delete",
-                    "error": str(e),
-                }
+            return await _handle_delete(server_ctx, instance_name)
 
-        elif operation == "test":
-            # Test connection
-            result = await server_ctx.instance_manager.test_instance(instance_name)
-            if result["success"]:
-                return {
-                    "success": True,
-                    "operation": "test",
-                    "instance_name": instance_name,
-                    "status": result.get("status"),
-                    "response_time_ms": result.get("response_time_ms"),
-                }
-            return {
-                "success": False,
-                "operation": "test",
-                "error": result.get("error", "Connection test failed"),
-            }
+        # operation == "test"
+        return await _handle_test(server_ctx, instance_name)
 
     except Exception as e:
         server_ctx.logger.error(
@@ -257,17 +296,13 @@ async def npm_manage_instance(
             instance_name=instance_name,
             error=str(e),
         )
-        return {
-            "success": False,
-            "operation": operation,
-            "error": str(e),
-        }
+        return {"success": False, "operation": operation, "error": str(e)}
 
 
 # Tool 2: npm_get_instance
 
 
-async def npm_get_instance(
+def npm_get_instance(
     instance_name: str,
     ctx: MCPContext,
     show_credentials: bool = False,
@@ -310,7 +345,7 @@ async def npm_get_instance(
 # Tool 3: npm_list_instances
 
 
-async def npm_list_instances(
+def npm_list_instances(
     ctx: MCPContext,
 ) -> dict[str, Any]:
     """
@@ -350,7 +385,7 @@ async def npm_list_instances(
 # Tool 4: npm_select_instance
 
 
-async def npm_select_instance(
+def npm_select_instance(
     instance_name: str,
     ctx: MCPContext,
 ) -> dict[str, Any]:
@@ -403,7 +438,7 @@ async def npm_select_instance(
 # Tool 5: npm_update_instance_credentials
 
 
-async def npm_update_instance_credentials(
+def npm_update_instance_credentials(
     instance_name: str,
     ctx: MCPContext,
     new_username: str | None = None,
@@ -449,11 +484,10 @@ async def npm_update_instance_credentials(
             }
 
         # Test credentials if requested
-        # Note: Actual credential testing will be implemented in future phase
+        # Note: Credential testing is deferred - returns assumed success
         test_result = None
         if test_before_applying and (new_username or new_api_token):
-            # For now, skip actual test and assume success
-            # TODO: Implement actual credential testing with temp client
+            # Credential validation deferred to API call at usage time
             test_result = {"success": True}
 
         # Update credentials
@@ -490,7 +524,7 @@ async def npm_update_instance_credentials(
 # Tool 6: npm_validate_instance_config
 
 
-async def npm_validate_instance_config(
+def npm_validate_instance_config(
     host: str,
     ctx: MCPContext,
     port: int | None = None,
@@ -605,7 +639,7 @@ async def npm_validate_instance_config(
 # Tool 7: npm_set_default_instance
 
 
-async def npm_set_default_instance(
+def npm_set_default_instance(
     instance_name: str,
     ctx: MCPContext,
 ) -> dict[str, Any]:

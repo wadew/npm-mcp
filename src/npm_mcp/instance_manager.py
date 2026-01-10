@@ -472,8 +472,9 @@ class InstanceManager:
             cached_clients_count=len(self._clients),
         )
 
-        # Close all cached clients
-        for instance_name, client in list(self._clients.items()):
+        # Close all cached clients (copy dict to avoid modification during iteration)
+        clients_copy = dict(self._clients)
+        for instance_name, client in clients_copy.items():
             try:
                 logger.debug("closing_client", instance_name=instance_name)
                 await client.close()

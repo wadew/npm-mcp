@@ -181,7 +181,10 @@ def create_server_lifespan() -> Callable[[FastMCP], AsyncIterator[ServerContext]
     return server_lifespan  # type: ignore[return-value]
 
 
-def create_mcp_server() -> FastMCP:
+def create_mcp_server(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+) -> FastMCP:
     """
     Create and configure FastMCP server instance.
 
@@ -190,14 +193,21 @@ def create_mcp_server() -> FastMCP:
     - Version: Imported from package
     - Lifespan: Phase 1 component initialization/cleanup
     - CategoryManager for lazy tool loading
+    - Configurable host/port for HTTP transports
 
-    Tools can be registered on the returned server using the @server.tool() decorator.
+    Args:
+        host: Bind address for HTTP transports (ignored for stdio). Default: 127.0.0.1
+        port: Port for HTTP transports (ignored for stdio). Default: 8000
 
     Returns:
         Configured FastMCP server instance ready for tool registration
 
     Example:
+        # Default (stdio transport)
         server = create_mcp_server()
+
+        # HTTP transport on custom port
+        server = create_mcp_server(host="0.0.0.0", port=9000)
 
         @server.tool()
         async def npm_list_instances(
@@ -220,6 +230,7 @@ def create_mcp_server() -> FastMCP:
     lifespan_fn = create_server_lifespan()
 
     # Create FastMCP server with lifespan
+    # host/port are only used when running with HTTP transports (sse, streamable-http)
     server = FastMCP(
         name="npm-mcp",
         instructions=(
@@ -228,6 +239,8 @@ def create_mcp_server() -> FastMCP:
             "SSL certificates, access lists, and more."
         ),
         lifespan=lifespan_fn,  # type: ignore[arg-type]
+        host=host,
+        port=port,
     )
 
     # Initialize category manager for lazy tool loading

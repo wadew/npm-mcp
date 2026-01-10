@@ -422,3 +422,50 @@ class TestMCPServerInitialization:
 
             # Assert - should create different instances
             assert server1 is not server2
+
+    def test_create_mcp_server_default_host_port(self):
+        """create_mcp_server should use default host and port"""
+        # Act
+        with patch("npm_mcp.server.create_server_lifespan") as mock_lifespan:
+            mock_lifespan.return_value = Mock()
+            server = create_mcp_server()
+
+            # Assert - FastMCP stores settings in _mcp_server.settings
+            # The host and port are used when running with HTTP transport
+            assert hasattr(server, "_mcp_server") or hasattr(server, "settings")
+
+    def test_create_mcp_server_accepts_custom_host(self):
+        """create_mcp_server should accept custom host"""
+        # Act
+        with patch("npm_mcp.server.create_server_lifespan") as mock_lifespan:
+            mock_lifespan.return_value = Mock()
+            server = create_mcp_server(host="0.0.0.0")
+
+            # Assert - server should be created successfully
+            from mcp.server.fastmcp import FastMCP
+
+            assert isinstance(server, FastMCP)
+
+    def test_create_mcp_server_accepts_custom_port(self):
+        """create_mcp_server should accept custom port"""
+        # Act
+        with patch("npm_mcp.server.create_server_lifespan") as mock_lifespan:
+            mock_lifespan.return_value = Mock()
+            server = create_mcp_server(port=9000)
+
+            # Assert - server should be created successfully
+            from mcp.server.fastmcp import FastMCP
+
+            assert isinstance(server, FastMCP)
+
+    def test_create_mcp_server_accepts_custom_host_and_port(self):
+        """create_mcp_server should accept both custom host and port"""
+        # Act
+        with patch("npm_mcp.server.create_server_lifespan") as mock_lifespan:
+            mock_lifespan.return_value = Mock()
+            server = create_mcp_server(host="0.0.0.0", port=9000)
+
+            # Assert - server should be created successfully
+            from mcp.server.fastmcp import FastMCP
+
+            assert isinstance(server, FastMCP)

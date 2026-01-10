@@ -3,8 +3,8 @@
 [![PyPI version](https://img.shields.io/pypi/v/npm-mcp.svg)](https://pypi.org/project/npm-mcp/)
 [![Python versions](https://img.shields.io/pypi/pyversions/npm-mcp.svg)](https://pypi.org/project/npm-mcp/)
 [![License](https://img.shields.io/github/license/wadew/npm-mcp.svg)](https://github.com/wadew/npm-mcp/blob/main/LICENSE)
-[![Coverage](https://img.shields.io/badge/coverage-87%25-brightgreen.svg)](https://github.com/wadew/npm-mcp)
-[![Tests](https://img.shields.io/badge/tests-788%20passing-brightgreen.svg)](https://github.com/wadew/npm-mcp)
+[![Coverage](https://img.shields.io/badge/coverage-85%25-brightgreen.svg)](https://github.com/wadew/npm-mcp)
+[![Tests](https://img.shields.io/badge/tests-809%20passing-brightgreen.svg)](https://github.com/wadew/npm-mcp)
 
 A production-ready Model Context Protocol (MCP) server that enables Large Language Models to manage Nginx Proxy Manager instances through natural language interactions.
 
@@ -31,7 +31,7 @@ This MCP server provides comprehensive access to Nginx Proxy Manager's API, enab
 - ✅ **Configuration Management**: Export/import configurations in JSON or YAML
 - ✅ **Advanced Features**: Automatic certificate renewal, concurrent operations, comprehensive logging
 - ✅ **Type Safety**: Complete Pydantic validation for all operations
-- ✅ **Production Ready**: 85.72% test coverage, 762 passing tests, zero critical issues
+- ✅ **Production Ready**: 85% test coverage, 809 passing tests, zero critical issues
 
 ## Quick Start
 
@@ -41,7 +41,7 @@ This MCP server provides comprehensive access to Nginx Proxy Manager's API, enab
 # Install from PyPI
 pip install npm-mcp
 
-# Run the server
+# Run the server (default: stdio transport)
 npm-mcp
 
 # Or run directly with Python
@@ -175,6 +175,54 @@ Restart Claude Desktop to load the MCP server.
 
 For detailed integration instructions, see [INSTALLATION.md](./docs/INSTALLATION.md).
 
+### Transport Options
+
+The server supports multiple MCP transport protocols (MCP 2025-03-26 specification):
+
+| Transport | Description | Use Case |
+|-----------|-------------|----------|
+| `stdio` | Standard input/output (default) | CLI tools, Claude Desktop |
+| `sse` | Server-Sent Events | Real-time streaming, web clients |
+| `streamable-http` | Modern HTTP transport | Web services, HTTP clients |
+
+**Command-line usage:**
+
+```bash
+# Default: stdio transport
+npm-mcp
+
+# SSE transport on default port (8000)
+npm-mcp --transport sse
+
+# Streamable HTTP on custom host/port
+npm-mcp --transport streamable-http --host 0.0.0.0 --port 9000
+
+# Load all tools at startup (instead of lazy loading)
+npm-mcp --all-tools
+```
+
+**Environment variables:**
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `NPM_MCP_TRANSPORT` | Transport protocol | `stdio` |
+| `NPM_MCP_HOST` | Host for HTTP transports | `127.0.0.1` |
+| `NPM_MCP_PORT` | Port for HTTP transports | `8000` |
+| `NPM_MCP_ALL_TOOLS` | Load all tools at startup | `false` |
+
+**Example with environment variables:**
+
+```bash
+NPM_MCP_TRANSPORT=streamable-http NPM_MCP_PORT=8080 npm-mcp
+```
+
+**HTTP endpoint (when using sse or streamable-http):**
+
+```bash
+# Test endpoint availability
+curl http://localhost:8000/mcp
+```
+
 ## Features
 
 ### 28 Semantic Tools (100% PRD Coverage)
@@ -243,9 +291,10 @@ The server provides 28 comprehensive tools across 9 functional categories:
 
 ### Production-Ready Features
 
-- **Comprehensive Testing**: 85.72% code coverage, 762 passing tests
+- **Comprehensive Testing**: 85% code coverage, 809 passing tests
 - **Security Hardening**: JWT authentication, encrypted credentials, secure token caching
 - **Performance Optimized**: Async I/O, connection pooling, concurrent operations
+- **Multiple Transports**: stdio, SSE, and Streamable HTTP (MCP 2025-03-26 spec)
 - **Robust Error Handling**: Retry logic, graceful degradation, detailed error messages
 - **Structured Logging**: Comprehensive logging with structlog for debugging
 - **Type Safety**: Complete type hints and Pydantic validation
@@ -325,7 +374,8 @@ Complete documentation is available in the [`docs/`](./docs/) directory:
 │         LLM Client (Claude)         │
 │     Natural Language Interface      │
 └─────────────┬───────────────────────┘
-              │ MCP Protocol (stdio)
+              │ MCP Protocol
+              │ (stdio | sse | streamable-http)
               │
 ┌─────────────▼───────────────────────┐
 │       NPM MCP Server (Python)       │
@@ -362,7 +412,7 @@ Complete documentation is available in the [`docs/`](./docs/) directory:
 | Component | Technology | Version |
 |-----------|------------|---------|
 | Language | Python | >= 3.11 |
-| MCP SDK | mcp | >= 1.19.0 |
+| MCP SDK | mcp | >= 1.25.0 |
 | HTTP Client | httpx | >= 0.28.0 |
 | Validation | pydantic | >= 2.12.0 |
 | Configuration | PyYAML | >= 6.0.3 |
@@ -457,8 +507,8 @@ All development phases complete:
 
 | Metric | Value |
 |--------|-------|
-| Test Coverage | 85.72% |
-| Tests Passing | 762/762 |
+| Test Coverage | 85.44% |
+| Tests Passing | 809/809 |
 | Lines of Code | ~15,000 |
 | Documentation | ~10,000 lines |
 | Docker Image Size | 181MB |

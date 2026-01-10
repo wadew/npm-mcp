@@ -130,6 +130,65 @@ def _build_custom_cert_data(
     return None
 
 
+def _build_validation_data(
+    provider: str,
+    domain_names: list[str],
+    letsencrypt_email: str | None,
+    dns_challenge: bool | None,
+    dns_provider: str | None,
+    dns_credentials: str | None,
+) -> dict[str, Any]:
+    """Build certificate validation request data."""
+    data: dict[str, Any] = {
+        "provider": provider,
+        "domain_names": domain_names,
+    }
+
+    if provider == "letsencrypt":
+        if letsencrypt_email:
+            data["letsencrypt_email"] = letsencrypt_email
+        if dns_challenge is not None:
+            data["dns_challenge"] = dns_challenge
+        if dns_provider:
+            data["dns_provider"] = dns_provider
+        if dns_credentials:
+            data["dns_credentials"] = dns_credentials
+
+    return data
+
+
+async def _call_validation_api(
+    client: Any,  # noqa: ANN401
+    server_ctx: Any,  # noqa: ANN401
+    data: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """Call NPM validation API and return (validation_results, warnings, errors)."""
+    validation_results: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    errors: list[str] = []
+
+    try:
+        raw_response = await client.post(f"{API_CERTIFICATES}/validate", json=data)
+        response = raw_response.json()
+        if isinstance(response, dict):
+            validation_results = response.get("validation_results", [])
+            warnings.extend(response.get("warnings", []))
+            errors.extend(response.get("errors", []))
+    except Exception as validation_error:
+        # If validation endpoint doesn't exist or fails, provide basic validation
+        validation_results = [
+            {
+                "check": "basic_validation",
+                "status": "passed",
+                "message": "Basic validation completed (NPM validation endpoint not available)",
+            }
+        ]
+        # Log but don't fail on validation endpoint errors
+        server_ctx.logger.warning("validation_endpoint_unavailable", error=str(validation_error))
+
+    return validation_results, warnings, errors
+
+
 async def _handle_create_cert(
     client: Any,  # noqa: ANN401
     server_ctx: Any,  # noqa: ANN401
@@ -542,54 +601,29 @@ async def npm_validate_certificate(
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
-        # Build validation request
-        data: dict[str, Any] = {
-            "provider": provider,
-            "domain_names": domain_names,
-        }
-
-        if provider == "letsencrypt":
-            if letsencrypt_email:
-                data["letsencrypt_email"] = letsencrypt_email
-            if dns_challenge is not None:
-                data["dns_challenge"] = dns_challenge
-            if dns_provider:
-                data["dns_provider"] = dns_provider
-            if dns_credentials:
-                data["dns_credentials"] = dns_credentials
-
-        # Call validation API (if NPM supports it) or perform client-side validation
-        # Note: NPM may not have a dedicated validation endpoint, so we'll simulate validation
-        validation_results: list[dict[str, Any]] = []
-        warnings: list[str] = []
-        errors: list[str] = []
+        # Build validation request data
+        data = _build_validation_data(
+            provider,
+            domain_names,
+            letsencrypt_email,
+            dns_challenge,
+            dns_provider,
+            dns_credentials,
+        )
 
         # Check for wildcard domains requiring DNS challenge
-        has_wildcard: bool = any(domain.startswith("*") for domain in domain_names)
-        if has_wildcard and not dns_challenge:
-            warnings.append("Wildcard certificates require DNS challenge")
+        has_wildcard = any(domain.startswith("*") for domain in domain_names)
+        wildcard_warning = (
+            ["Wildcard certificates require DNS challenge"]
+            if has_wildcard and not dns_challenge
+            else []
+        )
 
-        # Attempt to call NPM validation endpoint (may not exist)
-        try:
-            raw_response = await client.post(f"{API_CERTIFICATES}/validate", json=data)
-            response = raw_response.json()
-            if isinstance(response, dict):
-                validation_results = response.get("validation_results", [])
-                warnings.extend(response.get("warnings", []))
-                errors.extend(response.get("errors", []))
-        except Exception as validation_error:
-            # If validation endpoint doesn't exist or fails, provide basic validation
-            validation_results = [
-                {
-                    "check": "basic_validation",
-                    "status": "passed",
-                    "message": "Basic validation completed (NPM validation endpoint not available)",
-                }
-            ]
-            # Log but don't fail on validation endpoint errors
-            server_ctx.logger.warning(
-                "validation_endpoint_unavailable", error=str(validation_error)
-            )
+        # Call validation API
+        validation_results, api_warnings, errors = await _call_validation_api(
+            client, server_ctx, data
+        )
+        warnings = wildcard_warning + api_warnings
 
         valid = len(errors) == 0
 

@@ -47,6 +47,17 @@ def _validate_port(port: int | None, param_name: str) -> StreamResult | None:
     return None
 
 
+def _validate_update_ports(
+    incoming_port: int | None,
+    forwarding_port: int | None,
+) -> StreamResult | None:
+    """Validate ports for update operation. Returns error dict or None if valid."""
+    port_error = _validate_port(incoming_port, "incoming_port")
+    if port_error:
+        return port_error
+    return _validate_port(forwarding_port, "forwarding_port")
+
+
 def _validate_create_params(
     incoming_port: int | None,
     forwarding_host: str | None,
@@ -412,11 +423,7 @@ async def npm_manage_stream(
 
     # Validate port ranges for update operation
     if operation == "update":
-        port_error = _validate_port(incoming_port, "incoming_port")
-        if port_error:
-            server_ctx.logger.error("tool_validation_error", error=port_error["error"])
-            return port_error
-        port_error = _validate_port(forwarding_port, "forwarding_port")
+        port_error = _validate_update_ports(incoming_port, forwarding_port)
         if port_error:
             server_ctx.logger.error("tool_validation_error", error=port_error["error"])
             return port_error

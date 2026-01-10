@@ -103,6 +103,22 @@ def _remove_sensitive_fields(response: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in response.items() if k not in {"password", "secret"}}
 
 
+def _validate_create_user_params(
+    name: str | None,
+    email: str | None,
+    password: str | None,
+) -> dict[str, Any] | None:
+    """Validate create user parameters. Returns error dict or None if valid."""
+    if not name or not email or not password:
+        return {
+            "success": False,
+            "error": "Missing required fields for create: name, email, password",
+        }
+    if not _validate_email(email):
+        return {"success": False, "error": f"Invalid email format: {email}"}
+    return None
+
+
 def _sanitize_error_message(
     error_msg: str,
     password: str | None,
@@ -433,13 +449,13 @@ async def npm_manage_user(
 
         # Route to appropriate handler based on operation
         if operation == "create":
-            if not name or not email or not password:
-                return {
-                    "success": False,
-                    "error": "Missing required fields for create: name, email, password",
-                }
-            if not _validate_email(email):
-                return {"success": False, "error": f"Invalid email format: {email}"}
+            validation_error = _validate_create_user_params(name, email, password)
+            if validation_error:
+                return validation_error
+            # Type assertions - validated above
+            assert name is not None
+            assert email is not None
+            assert password is not None
             return await _handle_create_user(
                 client,
                 server_ctx,

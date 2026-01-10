@@ -332,8 +332,7 @@ PYTEST_ARGS="-v --tb=short"  # More verbose output
 
 - [Full Documentation](./CI_CD_PIPELINE.md)
 - [GitLab CI/CD Docs](https://docs.gitlab.com/ee/ci/)
-- [Project Issues](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/issues)
-- [Security Dashboard](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/security/dashboard)
+- [Project Issues](https://github.com/wadew/npm-mcp/issues)
 
 ---
 

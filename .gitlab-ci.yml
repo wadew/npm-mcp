@@ -97,6 +97,8 @@ stages:
   - test
   - lint
   - security
+  - build
+  - publish
 
 # =============================================================================
 # Stage 1: Testing
@@ -417,3 +419,87 @@ pipeline:failure:
     - echo "View detailed logs in GitLab CI/CD pipeline view"
   when: on_failure
   allow_failure: true
+
+# =============================================================================
+# Stage 4: Build Package
+# =============================================================================
+
+build:package:
+  stage: build
+  image: python:3.11-slim-bookworm
+  needs:
+    - test:py3.11
+    - lint:ruff
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - pip install build twine
+  script:
+    - echo "Building Python package..."
+    - python -m build
+    - echo "Validating package..."
+    - twine check dist/*
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 7 days
+
+# =============================================================================
+# Stage 5: Publish to PyPI
+# =============================================================================
+
+# Publish release candidates to TestPyPI
+publish:testpypi:
+  stage: publish
+  image: python:3.11-slim-bookworm
+  needs:
+    - build:package
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+-rc/
+  before_script:
+    - pip install twine
+  script:
+    - echo "Publishing to TestPyPI..."
+    - twine upload --repository testpypi dist/* --username __token__ --password $TESTPYPI_TOKEN
+  environment:
+    name: testpypi
+    url: https://test.pypi.org/project/npm-mcp/
+
+# Publish production releases to PyPI
+publish:pypi:
+  stage: publish
+  image: python:3.11-slim-bookworm
+  needs:
+    - build:package
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+  before_script:
+    - pip install twine
+  script:
+    - echo "Publishing to PyPI..."
+    - twine upload dist/* --username __token__ --password $PYPI_TOKEN
+  environment:
+    name: pypi
+    url: https://pypi.org/project/npm-mcp/
+
+# Mirror to GitHub (optional - triggered on releases)
+mirror:github:
+  stage: publish
+  image: alpine/git:latest
+  needs:
+    - build:package
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+      when: manual
+      allow_failure: true
+  variables:
+    GIT_STRATEGY: clone
+    GIT_DEPTH: 0
+  script:
+    - echo "Mirroring to GitHub..."
+    - git remote add github https://${GITHUB_COM_TOKEN}@github.com/wadew/npm-mcp.git || true
+    - git push github HEAD:main --tags --force
+  environment:
+    name: github
+    url: https://github.com/wadew/npm-mcp

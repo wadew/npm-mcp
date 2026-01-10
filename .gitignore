@@ -141,5 +141,19 @@ instances.*.yaml
 # Ruff
 .ruff_cache/
 
-# MCP - Keep .claude/ directory for project management
-# .claude/ - COMMENTED OUT - we want to track this directory
+# Claude Code internal development files (exclude from public repo)
+# Keep only .claude/CLAUDE.md for public contributors
+.claude/sessions/
+.claude/phases/
+.claude/context/
+.claude/agents/
+.claude/retrospectives/
+.claude/analysis/
+.claude/settings.local.json
+.claude/plans/
+.claude/GETTING_STARTED.md
+.claude/TECHNICAL_DEBT.md
+.claude/ENVIRONMENT_SETUP_SUMMARY.md
+.claude/VERSION_UPDATE_SUMMARY.md
+.claude/PHASE_3_COMPLETION.md
+.claude/PHASE_4_SUMMARY.md

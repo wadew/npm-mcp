@@ -173,8 +173,8 @@ If you want to build the Docker image yourself:
 
 ```bash
 # Clone the repository
-git clone https://gitlab.prod.thezephyrco.com/mcps/npm_mcp.git
-cd npm_mcp
+git clone https://github.com/wadew/npm-mcp.git
+cd npm-mcp
 
 # Build the image
 docker build -t npm-mcp-server:local .
@@ -190,7 +190,7 @@ docker run -i --rm npm-mcp-server:local
 
 ### Option 3: From Source
 
-Install directly from the GitLab repository for development or customization.
+Install directly from the GitHub repository for development or customization.
 
 #### 3.1 Prerequisites
 
@@ -202,12 +202,12 @@ Install directly from the GitLab repository for development or customization.
 
 ```bash
 # Clone via HTTPS
-git clone https://gitlab.prod.thezephyrco.com/mcps/npm_mcp.git
-cd npm_mcp
+git clone https://github.com/wadew/npm-mcp.git
+cd npm-mcp
 
 # Or clone via SSH
-git clone git@gitlab.prod.thezephyrco.com:mcps/npm_mcp.git
-cd npm_mcp
+git clone git@github.com:wadew/npm-mcp.git
+cd npm-mcp
 ```
 
 #### 3.3 Install with uv (Recommended for Development)
@@ -725,7 +725,7 @@ After installation:
 ## Support
 
 - **Documentation**: [docs/](../)
-- **Issues**: [GitLab Issues](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/issues)
+- **Issues**: [GitHub Issues](https://github.com/wadew/npm-mcp/issues)
 - **Changelog**: [CHANGELOG.md](../CHANGELOG.md)
 
 ---

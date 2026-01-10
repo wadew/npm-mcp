@@ -223,5 +223,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [Product Requirements Document](./docs/PRD.md)
 - [Tool Catalog](./docs/TOOL_CATALOG.md)
-- [GitLab Repository](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp)
-- [Session Summaries](./.claude/sessions/)
+- [GitHub Repository](https://github.com/wadew/npm-mcp)

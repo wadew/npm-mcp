@@ -449,9 +449,9 @@ uv tool run ruff check . --output-format=full
 5. Create issue with pipeline URL and error details
 
 ### Contact
-- **Project**: npm_mcp
-- **GitLab**: https://gitlab.prod.thezephyrco.com/mcps/npm_mcp
-- **Issues**: https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/issues
+- **Project**: npm-mcp
+- **GitHub**: https://github.com/wadew/npm-mcp
+- **Issues**: https://github.com/wadew/npm-mcp/issues
 
 ## Conclusion
 

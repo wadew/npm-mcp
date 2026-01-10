@@ -14,8 +14,8 @@ Thank you for your interest in contributing to the NPM MCP Server project!
 
 1. **Clone the repository**:
    ```bash
-   git clone https://gitlab.prod.thezephyrco.com/mcps/npm_mcp.git
-   cd npm_mcp
+   git clone https://github.com/wadew/npm-mcp.git
+   cd npm-mcp
    ```
 
 2. **Create a virtual environment**:
@@ -121,11 +121,9 @@ pytest --cov --cov-report=html
 ### Project Structure
 
 ```
-npm_mcp/
+npm-mcp/
 ├── .claude/                  # Claude Code project management
-│   ├── CLAUDE.md             # Development guidelines (READ THIS!)
-│   ├── phases/               # Phase documentation
-│   └── sessions/             # Session logs
+│   └── CLAUDE.md             # Development guidelines (READ THIS!)
 ├── src/npm_mcp/              # Source code
 │   ├── config/               # Configuration management
 │   ├── auth/                 # Authentication
@@ -136,7 +134,8 @@ npm_mcp/
 ├── tests/                    # Test suite
 │   ├── unit/                 # Unit tests
 │   └── integration/          # Integration tests
-└── docs/                     # Documentation
+├── docs/                     # Documentation
+└── examples/                 # Example scripts
 ```
 
 ### Commit Guidelines
@@ -183,16 +182,16 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 4. Ensure all linters pass
 5. Update documentation if needed
 6. Commit with conventional commit message
-7. Push to GitLab:
+7. Push to origin:
    ```bash
    git push origin feature/your-feature-name
    ```
 
-8. Create merge request on GitLab
-9. Wait for CI/CD pipeline to pass
+8. Create pull request on GitHub
+9. Wait for CI checks to pass
 10. Request review
 
-### Merge Request Requirements
+### Pull Request Requirements
 
 - [ ] All tests passing
 - [ ] Coverage >= 80%
@@ -201,24 +200,12 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 - [ ] Conventional commit format
 - [ ] At least one approval
 
-### Development Phases
-
-The project is developed in phases:
-
-- **Phase 1** (Weeks 1-2): Foundation (config, auth, HTTP client, models)
-- **Phase 2** (Weeks 3-4): Core MCP tools (instance, proxy hosts, certificates)
-- **Phase 3** (Weeks 5-6): Extended tools (streams, redirects, users)
-- **Phase 4** (Weeks 7-8): Advanced features (bulk operations, sync)
-- **Phase 5** (Weeks 9-10): Polish and release
-
-Check `.claude/phases/phase_N.md` for phase-specific details.
-
 ### Getting Help
 
 - **Documentation**: Check `docs/` directory
 - **Guidelines**: Read `.claude/CLAUDE.md` thoroughly
-- **Issues**: GitLab Issues for bug reports
-- **Questions**: Create a discussion on GitLab
+- **Issues**: [GitHub Issues](https://github.com/wadew/npm-mcp/issues) for bug reports
+- **Questions**: [GitHub Discussions](https://github.com/wadew/npm-mcp/discussions)
 
 ### Local NPM Instance for Testing
 

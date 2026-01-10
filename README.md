@@ -1,9 +1,12 @@
 # Nginx Proxy Manager MCP Server
 
-A production-ready Model Context Protocol (MCP) server that enables Large Language Models to manage Nginx Proxy Manager instances through natural language interactions.
+[![PyPI version](https://img.shields.io/pypi/v/npm-mcp.svg)](https://pypi.org/project/npm-mcp/)
+[![Python versions](https://img.shields.io/pypi/pyversions/npm-mcp.svg)](https://pypi.org/project/npm-mcp/)
+[![License](https://img.shields.io/github/license/wadew/npm-mcp.svg)](https://github.com/wadew/npm-mcp/blob/main/LICENSE)
+[![Coverage](https://img.shields.io/badge/coverage-87%25-brightgreen.svg)](https://github.com/wadew/npm-mcp)
+[![Tests](https://img.shields.io/badge/tests-788%20passing-brightgreen.svg)](https://github.com/wadew/npm-mcp)
 
-> **Status**: 🚀 **Production Ready** - 28/28 Tools Complete (100% PRD Specification) ✅
-> **Version**: 1.0.0-rc1 | **Coverage**: 85.72% | **Tests**: 762 passing
+A production-ready Model Context Protocol (MCP) server that enables Large Language Models to manage Nginx Proxy Manager instances through natural language interactions.
 
 ## Quick Links
 
@@ -36,7 +39,7 @@ This MCP server provides comprehensive access to Nginx Proxy Manager's API, enab
 
 ```bash
 # Install from PyPI
-pip install npm-mcp-server
+pip install npm-mcp
 
 # Run the server
 npm-mcp
@@ -62,8 +65,8 @@ docker run -i \
 
 ```bash
 # Clone the repository
-git clone https://gitlab.prod.thezephyrco.com/mcps/npm_mcp.git
-cd npm_mcp
+git clone https://github.com/wadew/npm-mcp.git
+cd npm-mcp
 
 # Install with uv (recommended)
 uv sync
@@ -379,8 +382,8 @@ Complete documentation is available in the [`docs/`](./docs/) directory:
 
 ```bash
 # Clone repository
-git clone https://gitlab.prod.thezephyrco.com/mcps/npm_mcp.git
-cd npm_mcp
+git clone https://github.com/wadew/npm-mcp.git
+cd npm-mcp
 
 # Install with development dependencies
 uv sync
@@ -486,9 +489,9 @@ Contributions are welcome! Please see [CONTRIBUTING.md](./docs/CONTRIBUTING.md) 
 
 ## Support
 
-- **Issues**: [GitLab Issues](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/issues)
+- **Issues**: [GitHub Issues](https://github.com/wadew/npm-mcp/issues)
 - **Documentation**: [docs/](./docs/)
-- **Discussions**: [GitLab Discussions](https://gitlab.prod.thezephyrco.com/mcps/npm_mcp/-/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/wadew/npm-mcp/discussions)
 
 ## License
 
@@ -510,7 +513,7 @@ If you use this project in your research or production environment, please cite:
   title = {NPM MCP Server: AI-Powered Nginx Proxy Manager Management},
   author = {Woolwine, Wade},
   year = {2025},
-  url = {https://gitlab.prod.thezephyrco.com/mcps/npm_mcp},
+  url = {https://github.com/wadew/npm-mcp},
   version = {1.0.0}
 }
 ```

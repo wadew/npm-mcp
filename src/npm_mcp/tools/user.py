@@ -516,9 +516,7 @@ def register_user_tools(mcp: FastMCP) -> None:
         mcp: FastMCP server instance
     """
     # npm_list_users (read-only, idempotent)
-    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
-        npm_list_users
-    )
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(npm_list_users)
 
     # npm_manage_user (destructive - creates, updates, deletes, changes passwords)
     mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_user)

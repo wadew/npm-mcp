@@ -697,9 +697,7 @@ def register_instance_tools(mcp: FastMCP) -> None:
     mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_manage_instance)
 
     # Tool 2: npm_get_instance (read-only, idempotent)
-    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
-        npm_get_instance
-    )
+    mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(npm_get_instance)
 
     # Tool 3: npm_list_instances (read-only, idempotent)
     mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(
@@ -710,9 +708,7 @@ def register_instance_tools(mcp: FastMCP) -> None:
     mcp.tool(annotations=ToolAnnotations(idempotentHint=True))(npm_select_instance)
 
     # Tool 5: npm_update_instance_credentials (destructive - modifies credentials)
-    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(
-        npm_update_instance_credentials
-    )
+    mcp.tool(annotations=ToolAnnotations(destructiveHint=True))(npm_update_instance_credentials)
 
     # Tool 6: npm_validate_instance_config (read-only, idempotent)
     mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True))(

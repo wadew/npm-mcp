@@ -32,11 +32,7 @@ def register_security_prompts(mcp: FastMCP[Any]) -> None:
         Returns:
             List of prompt messages guiding the security audit process.
         """
-        instance_text = (
-            f' on instance "{instance_name}"'
-            if instance_name
-            else ""
-        )
+        instance_text = f' on instance "{instance_name}"' if instance_name else ""
         return [
             {
                 "role": "user",

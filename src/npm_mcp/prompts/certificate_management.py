@@ -34,11 +34,7 @@ def register_certificate_prompts(mcp: FastMCP[Any]) -> None:
         Returns:
             List of prompt messages guiding the audit process.
         """
-        instance_text = (
-            f' on instance "{instance_name}"'
-            if instance_name
-            else ""
-        )
+        instance_text = f' on instance "{instance_name}"' if instance_name else ""
         return [
             {
                 "role": "user",
@@ -93,14 +89,12 @@ Please proceed with these steps.""",
 
         if is_wildcard or use_dns_challenge.lower() == "true":
             reason = (
-                "this is a wildcard certificate"
-                if is_wildcard
-                else "you requested DNS challenge"
+                "this is a wildcard certificate" if is_wildcard else "you requested DNS challenge"
             )
             challenge_text = f"""
 Since {reason}, we'll use DNS validation:
 - dns_challenge: true
-- dns_provider: "{dns_provider or 'cloudflare'}" (or your provider)
+- dns_provider: "{dns_provider or "cloudflare"}" (or your provider)
 - You'll need to provide dns_credentials with your API key"""
         else:
             challenge_text = """

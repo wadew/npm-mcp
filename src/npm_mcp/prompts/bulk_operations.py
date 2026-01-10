@@ -34,11 +34,7 @@ def register_bulk_prompts(mcp: FastMCP[Any]) -> None:
         Returns:
             List of prompt messages guiding the export process.
         """
-        instance_text = (
-            f' from instance "{instance_name}"'
-            if instance_name
-            else ""
-        )
+        instance_text = f' from instance "{instance_name}"' if instance_name else ""
         return [
             {
                 "role": "user",
@@ -65,7 +61,7 @@ Steps to follow:
      ["proxy_hosts", "certificates", "access_lists",
       "streams", "redirections", "dead_hosts"]
    - format: "{format}"
-   {f'- instance_name: "{instance_name}"' if instance_name else ''}
+   {f'- instance_name: "{instance_name}"' if instance_name else ""}
 
 3. **Review the exported data**
    The export will include:
@@ -108,11 +104,7 @@ Please proceed with these steps.""",
         Returns:
             List of prompt messages guiding the import process.
         """
-        instance_text = (
-            f' to instance "{instance_name}"'
-            if instance_name
-            else ""
-        )
+        instance_text = f' to instance "{instance_name}"' if instance_name else ""
         strategy_explanation = (
             "merge existing configurations (add new, update matching)"
             if strategy == "merge"
@@ -139,7 +131,7 @@ Steps to follow:
    - import_data: <your configuration dict>
    - strategy: "{strategy}"
    - dry_run: true
-   {f'- instance_name: "{instance_name}"' if instance_name else ''}
+   {f'- instance_name: "{instance_name}"' if instance_name else ""}
 
    Review what will be created/updated/skipped.
 
@@ -151,7 +143,7 @@ Steps to follow:
    - strategy: "{strategy}"
    - dry_run: false
    - continue_on_error: true (to import as much as possible)
-   {f'- instance_name: "{instance_name}"' if instance_name else ''}
+   {f'- instance_name: "{instance_name}"' if instance_name else ""}
 
 4. **Verify the import**
    - Use npm_list_proxy_hosts to verify proxy hosts

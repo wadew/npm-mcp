@@ -120,6 +120,7 @@ ignore = [
     "SIM102",  # Collapsible if (explicit conditions improve readability)
     "A002",    # Builtin shadowing (common parameter names like 'id', 'type')
     "ARG001",  # Unused argument (interface compliance, future use)
+    "UP038",   # isinstance tuple syntax (more portable than union syntax)
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -161,6 +162,13 @@ ignore = [
 ]
 "**/__main__.py" = [
     "T201",    # print() allowed in CLI entry points
+]
+# Module names that intentionally shadow standard library
+"src/npm_mcp/types.py" = [
+    "A005",    # Module shadows stdlib 'types' - intentional for project types
+]
+"src/npm_mcp/utils/logging.py" = [
+    "A005",    # Module shadows stdlib 'logging' - intentional wrapper
 ]
 
 # MyPy configuration

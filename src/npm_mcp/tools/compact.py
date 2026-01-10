@@ -19,80 +19,94 @@ from typing import Any
 # Essential fields to keep for each resource type
 # These are the fields most useful for LLM operations and user display
 
-ESSENTIAL_PROXY_HOST_FIELDS = frozenset({
-    "id",
-    "domain_names",
-    "forward_scheme",
-    "forward_host",
-    "forward_port",
-    "enabled",
-    "ssl_forced",
-    "certificate_id",
-    "access_list_id",
-    "block_exploits",
-    "caching_enabled",
-    "websocket_support",
-    "http2_support",
-    "hsts_enabled",
-})
+ESSENTIAL_PROXY_HOST_FIELDS = frozenset(
+    {
+        "id",
+        "domain_names",
+        "forward_scheme",
+        "forward_host",
+        "forward_port",
+        "enabled",
+        "ssl_forced",
+        "certificate_id",
+        "access_list_id",
+        "block_exploits",
+        "caching_enabled",
+        "websocket_support",
+        "http2_support",
+        "hsts_enabled",
+    }
+)
 
-ESSENTIAL_CERTIFICATE_FIELDS = frozenset({
-    "id",
-    "nice_name",
-    "domain_names",
-    "expires_on",
-    "provider",
-    "created_on",
-})
+ESSENTIAL_CERTIFICATE_FIELDS = frozenset(
+    {
+        "id",
+        "nice_name",
+        "domain_names",
+        "expires_on",
+        "provider",
+        "created_on",
+    }
+)
 
-ESSENTIAL_ACCESS_LIST_FIELDS = frozenset({
-    "id",
-    "name",
-    "satisfy_any",
-    "pass_auth",
-    "items",
-    "clients",
-})
+ESSENTIAL_ACCESS_LIST_FIELDS = frozenset(
+    {
+        "id",
+        "name",
+        "satisfy_any",
+        "pass_auth",
+        "items",
+        "clients",
+    }
+)
 
-ESSENTIAL_STREAM_FIELDS = frozenset({
-    "id",
-    "incoming_port",
-    "forwarding_host",
-    "forwarding_port",
-    "tcp_forwarding",
-    "udp_forwarding",
-    "enabled",
-    "certificate_id",
-})
+ESSENTIAL_STREAM_FIELDS = frozenset(
+    {
+        "id",
+        "incoming_port",
+        "forwarding_host",
+        "forwarding_port",
+        "tcp_forwarding",
+        "udp_forwarding",
+        "enabled",
+        "certificate_id",
+    }
+)
 
-ESSENTIAL_REDIRECTION_FIELDS = frozenset({
-    "id",
-    "domain_names",
-    "forward_scheme",
-    "forward_domain_name",
-    "forward_http_code",
-    "preserve_path",
-    "enabled",
-    "certificate_id",
-    "ssl_forced",
-})
+ESSENTIAL_REDIRECTION_FIELDS = frozenset(
+    {
+        "id",
+        "domain_names",
+        "forward_scheme",
+        "forward_domain_name",
+        "forward_http_code",
+        "preserve_path",
+        "enabled",
+        "certificate_id",
+        "ssl_forced",
+    }
+)
 
-ESSENTIAL_DEAD_HOST_FIELDS = frozenset({
-    "id",
-    "domain_names",
-    "enabled",
-    "certificate_id",
-    "ssl_forced",
-})
+ESSENTIAL_DEAD_HOST_FIELDS = frozenset(
+    {
+        "id",
+        "domain_names",
+        "enabled",
+        "certificate_id",
+        "ssl_forced",
+    }
+)
 
-ESSENTIAL_USER_FIELDS = frozenset({
-    "id",
-    "name",
-    "email",
-    "is_admin",
-    "is_disabled",
-    "created_on",
-})
+ESSENTIAL_USER_FIELDS = frozenset(
+    {
+        "id",
+        "name",
+        "email",
+        "is_admin",
+        "is_disabled",
+        "created_on",
+    }
+)
 
 
 def _compact_dict(data: dict[str, Any], essential_fields: frozenset[str]) -> dict[str, Any]:

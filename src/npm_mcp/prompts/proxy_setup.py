@@ -87,11 +87,7 @@ Please proceed with these steps.""",
         Returns:
             List of prompt messages guiding the migration process.
         """
-        filter_text = (
-            f' matching "{domain_pattern}"'
-            if domain_pattern
-            else ""
-        )
+        filter_text = f' matching "{domain_pattern}"' if domain_pattern else ""
         return [
             {
                 "role": "user",

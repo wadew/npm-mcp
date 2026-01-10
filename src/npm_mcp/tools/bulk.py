@@ -815,6 +815,55 @@ async def _export_single_resource_type(
         return result, None
 
 
+async def _process_export_resources(
+    client: Any,  # noqa: ANN401
+    resource_types: list[ResourceType],
+    resource_endpoints: dict[ResourceType, str],
+    resource_ids: list[int] | None,
+    continue_on_error: bool,
+    logger: Any,  # noqa: ANN401
+) -> tuple[list[BulkOperationItemResult], dict[str, Any], int, int]:
+    """Process export for all resource types.
+
+    Returns:
+        Tuple of (results, export_data, success_count, fail_count).
+    """
+    results: list[BulkOperationItemResult] = []
+    export_data: dict[str, Any] = {}
+    successful_count = 0
+    failed_count = 0
+
+    for resource_type in resource_types:
+        endpoint = resource_endpoints.get(resource_type)
+        if not endpoint:
+            results.append(
+                BulkOperationItemResult(
+                    resource_id=0,
+                    resource_type=resource_type,
+                    action="export",
+                    status=ItemStatus.ERROR,
+                    error=f"Unsupported resource type: {resource_type.value}",
+                )
+            )
+            failed_count += 1
+            continue
+
+        result, resources = await _export_single_resource_type(
+            client, resource_type, endpoint, resource_ids, continue_on_error, logger
+        )
+        results.append(result)
+
+        if resources is not None:
+            export_data[resource_type.value] = resources
+            successful_count += 1
+        else:
+            failed_count += 1
+            if not continue_on_error:
+                break
+
+    return results, export_data, successful_count, failed_count
+
+
 async def export_config(
     ctx: MCPContext,
     resource_types: list[ResourceType] | None = None,
@@ -907,49 +956,21 @@ async def export_config(
         # Get NPM client for the instance
         client = await server_ctx.instance_manager.get_client(instance_name)
 
-        # Initialize export data and results
-        export_data: dict[str, Any] = {}
-        results: list[BulkOperationItemResult] = []
-        successful_count = 0
-        failed_count = 0
-
-        # Handle dry-run mode
+        # Process export (dry-run or actual)
         if dry_run:
             results = _create_export_dry_run_results(resource_types_to_export)
+            export_data: dict[str, Any] = {}
+            successful_count = 0
+            failed_count = 0
         else:
-            # Export each resource type using helper
-            for resource_type in resource_types_to_export:
-                endpoint = resource_endpoints.get(resource_type)
-                if not endpoint:
-                    results.append(
-                        BulkOperationItemResult(
-                            resource_id=0,
-                            resource_type=resource_type,
-                            action="export",
-                            status=ItemStatus.ERROR,
-                            error=f"Unsupported resource type: {resource_type.value}",
-                        )
-                    )
-                    failed_count += 1
-                    continue
-
-                result, resources = await _export_single_resource_type(
-                    client,
-                    resource_type,
-                    endpoint,
-                    resource_ids,
-                    continue_on_error,
-                    server_ctx.logger,
-                )
-                results.append(result)
-
-                if resources is not None:
-                    export_data[resource_type.value] = resources
-                    successful_count += 1
-                else:
-                    failed_count += 1
-                    if not continue_on_error:
-                        break
+            results, export_data, successful_count, failed_count = await _process_export_resources(
+                client,
+                resource_types_to_export,
+                resource_endpoints,
+                resource_ids,
+                continue_on_error,
+                server_ctx.logger,
+            )
 
         # Calculate duration
         end_time = datetime.now(UTC)

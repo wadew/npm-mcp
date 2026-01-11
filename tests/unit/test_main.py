@@ -107,8 +107,24 @@ class TestMainEntryPoint:
 
         assert not inspect.iscoroutinefunction(main)
 
+    def test_main_returns_zero_on_success(self):
+        """main() should return 0 on successful completion"""
+        with (
+            patch("sys.argv", ["npm-mcp"]),
+            patch("npm_mcp.server.create_mcp_server") as mock_create,
+        ):
+            mock_server = Mock()
+            mock_server.run = Mock()
+            mock_create.return_value = mock_server
+
+            from npm_mcp.__main__ import main
+
+            result = main()
+
+            assert result == 0
+
     def test_main_handles_keyboard_interrupt(self):
-        """main() should gracefully handle KeyboardInterrupt"""
+        """main() should return 130 on KeyboardInterrupt (Unix SIGINT convention)"""
         with (
             patch("sys.argv", ["npm-mcp"]),
             patch("npm_mcp.server.create_mcp_server") as mock_create,
@@ -117,10 +133,12 @@ class TestMainEntryPoint:
             mock_server.run.side_effect = KeyboardInterrupt()
             mock_create.return_value = mock_server
 
-            # Import and call main - should not raise
             from npm_mcp.__main__ import main
 
-            main()  # Should complete without raising
+            result = main()
+
+            # Unix convention: 128 + signal number (SIGINT=2) = 130
+            assert result == 130
 
 
 class TestCLIArguments:

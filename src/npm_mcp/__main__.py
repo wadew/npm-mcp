@@ -109,8 +109,8 @@ def main() -> int:
         server.run(transport=args.transport)
         return 0
     except KeyboardInterrupt:
-        # Graceful shutdown on Ctrl+C
-        return 0
+        # Graceful shutdown on Ctrl+C (Unix convention: 128 + SIGINT(2) = 130)
+        return 130
 
 
 if __name__ == "__main__":

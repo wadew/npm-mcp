@@ -1370,7 +1370,7 @@ def register_bulk_tools(server: Any) -> None:  # noqa: ANN401
     """
 
     # Register unified bulk operations tool (destructive - performs batch modifications)
-    @server.tool(annotations=ToolAnnotations(destructiveHint=True))  # type: ignore[misc]
+    @server.tool(annotations=ToolAnnotations(destructiveHint=True))  # type: ignore[untyped-decorator]
     async def npm_bulk_operations(
         ctx: MCPContext,
         operation: str,

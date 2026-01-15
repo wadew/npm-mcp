@@ -463,9 +463,7 @@ async def npm_list_proxy_hosts(
 
         # Apply compaction if requested (default: True)
         result_hosts = (
-            [compact_proxy_host(h) for h in paginated_hosts]
-            if compact
-            else paginated_hosts
+            [compact_proxy_host(h) for h in paginated_hosts] if compact else paginated_hosts
         )
 
         return {

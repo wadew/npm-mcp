@@ -683,9 +683,7 @@ async def npm_list_dead_hosts(
         )
 
         # Apply compaction if requested (default: True)
-        result_dead_hosts = (
-            [compact_dead_host(h) for h in dead_hosts] if compact else dead_hosts
-        )
+        result_dead_hosts = [compact_dead_host(h) for h in dead_hosts] if compact else dead_hosts
 
         return {
             "success": True,

@@ -415,9 +415,7 @@ async def npm_list_certificates(
         )
 
         # Apply compaction if requested (default: True)
-        result_certs = (
-            [compact_certificate(c) for c in certificates] if compact else certificates
-        )
+        result_certs = [compact_certificate(c) for c in certificates] if compact else certificates
 
         return {
             "success": True,

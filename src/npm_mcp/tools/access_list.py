@@ -197,9 +197,7 @@ async def npm_list_access_lists(
         )
 
         # Apply compaction if requested (default: True)
-        result_lists = (
-            [compact_access_list(a) for a in access_lists] if compact else access_lists
-        )
+        result_lists = [compact_access_list(a) for a in access_lists] if compact else access_lists
 
         return {
             "success": True,

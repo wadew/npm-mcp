@@ -308,7 +308,10 @@ class AuthManager:
         )
 
         # Make authentication request
-        async with httpx.AsyncClient(timeout=self.config.settings.default_timeout) as client:
+        async with httpx.AsyncClient(
+            timeout=self.config.settings.default_timeout,
+            verify=instance.verify_ssl,
+        ) as client:
             try:
                 response = await client.post(url, json=auth_data)
 

@@ -144,6 +144,51 @@ class TestNPMClientVerifySSL:
             assert call_kwargs["verify"] is True
 
 
+class TestAuthManagerVerifySSL:
+    """Tests for verify_ssl in AuthManager."""
+
+    @pytest.mark.asyncio
+    async def test_auth_manager_uses_verify_ssl(self) -> None:
+        """Test that AuthManager passes verify_ssl to httpx client."""
+        from npm_mcp.auth.manager import AuthManager
+        from npm_mcp.config.models import Config, GlobalSettings
+
+        instance_config = InstanceConfig(
+            name="test",
+            host="192.168.1.100",
+            port=81,
+            use_https=True,
+            verify_ssl=False,
+            username="admin@test.com",
+            password="secret",
+        )
+
+        config = Config(
+            instances=[instance_config],
+            settings=GlobalSettings(),
+        )
+
+        auth_manager = AuthManager(config)
+
+        with patch("npm_mcp.auth.manager.httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+            mock_client.__aexit__ = AsyncMock(return_value=None)
+            mock_response = MagicMock()
+            mock_response.json.return_value = {"token": "test-token"}
+            mock_response.raise_for_status = MagicMock()
+            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client_class.return_value = mock_client
+
+            await auth_manager.authenticate("test")
+
+            # Verify AsyncClient was called with verify=False
+            mock_client_class.assert_called_once()
+            call_kwargs = mock_client_class.call_args[1]
+            assert "verify" in call_kwargs
+            assert call_kwargs["verify"] is False
+
+
 class TestInstanceToolsVerifySSL:
     """Tests for verify_ssl in instance management tools."""
 

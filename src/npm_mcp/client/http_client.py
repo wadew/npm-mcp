@@ -139,6 +139,7 @@ class HTTPClient:
         retry_max_wait: int = 10,
         max_connections: int = 100,
         max_keepalive_connections: int = 20,
+        verify: bool = True,
     ) -> None:
         """Initialize HTTP client with retry and connection pool settings.
 
@@ -149,6 +150,8 @@ class HTTPClient:
             retry_max_wait: Maximum wait time between retries in seconds. Default: 10.
             max_connections: Maximum connections in pool. Default: 100.
             max_keepalive_connections: Max keep-alive connections. Default: 20.
+            verify: Whether to verify SSL certificates. Default: True.
+                    Set to False for self-signed certificates.
         """
         self.timeout = timeout
         self.max_retries = max_retries
@@ -156,6 +159,7 @@ class HTTPClient:
         self.retry_max_wait = retry_max_wait
         self.max_connections = max_connections
         self.max_keepalive_connections = max_keepalive_connections
+        self._verify = verify
 
         # Configure connection limits for the client
         limits = httpx.Limits(
@@ -167,6 +171,7 @@ class HTTPClient:
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(timeout),
             limits=limits,
+            verify=verify,
         )
 
         logger.debug(
@@ -174,6 +179,7 @@ class HTTPClient:
             timeout=timeout,
             max_retries=max_retries,
             max_connections=max_connections,
+            verify=verify,
         )
 
     async def _request_with_retry(

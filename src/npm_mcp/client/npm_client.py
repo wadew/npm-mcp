@@ -66,12 +66,14 @@ class NPMClient:
         self._http_client = HTTPClient(
             timeout=30,  # Default timeout
             max_retries=3,  # Default retries
+            verify=instance_config.verify_ssl,
         )
 
         logger.debug(
             "npm_client_initialized",
             instance_name=instance_config.name,
             base_url=self.base_url,
+            verify_ssl=instance_config.verify_ssl,
         )
 
     async def _get_auth_headers(self) -> dict[str, str]:

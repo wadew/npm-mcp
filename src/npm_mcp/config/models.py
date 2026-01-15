@@ -22,6 +22,8 @@ class InstanceConfig(BaseModel):
         host: Hostname or IP address of the NPM instance.
         port: Port number for NPM API (default: 81).
         use_https: Whether to use HTTPS for connections (default: False).
+        verify_ssl: Whether to verify SSL certificates (default: True).
+                    Set to False for self-signed certificates.
         username: Username for authentication (mutually exclusive with api_token).
         password: Password for authentication (required if username is provided).
         api_token: Pre-generated JWT token (alternative to username/password).
@@ -32,6 +34,7 @@ class InstanceConfig(BaseModel):
     host: str = Field(..., min_length=1, description="NPM instance hostname or IP")
     port: int = Field(default=81, ge=1, le=65535, description="NPM API port")
     use_https: bool = Field(default=False, description="Use HTTPS for connections")
+    verify_ssl: bool = Field(default=True, description="Verify SSL certs (False for self-signed)")
     username: str | None = Field(default=None, description="Authentication username")
     password: str | None = Field(default=None, description="Authentication password")
     api_token: str | None = Field(default=None, description="Pre-generated JWT token")
@@ -45,6 +48,7 @@ class InstanceConfig(BaseModel):
                     "host": "npm.example.com",
                     "port": 81,
                     "use_https": True,
+                    "verify_ssl": True,
                     "username": "admin@example.com",
                     "password": "secretpassword",
                     "default": True,
@@ -53,7 +57,8 @@ class InstanceConfig(BaseModel):
                     "name": "homelab",
                     "host": "192.168.1.100",
                     "port": 81,
-                    "use_https": False,
+                    "use_https": True,
+                    "verify_ssl": False,
                     "api_token": "eyJhbGc...",
                 },
             ]

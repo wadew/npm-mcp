@@ -68,6 +68,7 @@ def instance_to_dict(instance: InstanceConfig, show_credentials: bool = False) -
         "host": instance.host,
         "port": instance.port,
         "use_https": instance.use_https,
+        "verify_ssl": instance.verify_ssl,
         "is_default": instance.default,
         "has_username": instance.username is not None,
         "has_password": instance.password is not None,
@@ -114,6 +115,7 @@ async def _handle_create(
     host: str,
     port: int | None,
     use_https: bool | None,
+    verify_ssl: bool | None,
     username: str | None,
     password: str | None,
     api_token: str | None,
@@ -125,6 +127,7 @@ async def _handle_create(
         host=host,
         port=port if port is not None else 81,
         use_https=use_https if use_https is not None else False,
+        verify_ssl=verify_ssl if verify_ssl is not None else True,
         username=username,
         password=password,
         api_token=api_token,
@@ -142,6 +145,7 @@ def _handle_update(
     host: str | None,
     port: int | None,
     use_https: bool | None,
+    verify_ssl: bool | None,
     username: str | None,
     password: str | None,
     api_token: str | None,
@@ -162,6 +166,8 @@ def _handle_update(
         existing.port = port
     if use_https is not None:
         existing.use_https = use_https
+    if verify_ssl is not None:
+        existing.verify_ssl = verify_ssl
     if username is not None:
         existing.username = username
     if password is not None:
@@ -216,6 +222,7 @@ async def npm_manage_instance(
     host: str | None = None,
     port: int | None = None,
     use_https: bool | None = None,
+    verify_ssl: bool | None = None,
     username: str | None = None,
     password: str | None = None,
     api_token: str | None = None,
@@ -237,6 +244,8 @@ async def npm_manage_instance(
         host: Hostname or IP address (required for create/update)
         port: Port number 1-65535 (optional, default: 81)
         use_https: Use HTTPS for API connections (optional, default: False)
+        verify_ssl: Verify SSL certificates (optional, default: True).
+                    Set to False for self-signed certificates.
         username: Username for authentication
         password: Password for authentication
         api_token: Alternative to username/password
@@ -264,6 +273,7 @@ async def npm_manage_instance(
                 host,
                 port,
                 use_https,
+                verify_ssl,
                 username,
                 password,
                 api_token,
@@ -277,6 +287,7 @@ async def npm_manage_instance(
                 host,
                 port,
                 use_https,
+                verify_ssl,
                 username,
                 password,
                 api_token,

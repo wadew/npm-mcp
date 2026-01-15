@@ -20,7 +20,7 @@ import sys
 
 import structlog
 
-__version__ = "1.0.0-rc4"
+__version__ = "1.0.0-rc5"
 __author__ = "Wade Woolwine"
 __email__ = "wade.woolwine@gmail.com"
 

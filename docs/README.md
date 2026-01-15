@@ -228,7 +228,7 @@ Add to your Claude Desktop configuration (`~/Library/Application Support/Claude/
 
 ## Tool Categories
 
-The MCP server provides **28 semantic tools** organized into 10 categories:
+The MCP server provides **28 semantic tools** organized into 9 categories:
 
 1. **Instance Management** (7 tools): Full CRUD operations on NPM instance configurations with persistent storage
 2. **Proxy Host Management** (3 tools): Create and manage reverse proxy hosts

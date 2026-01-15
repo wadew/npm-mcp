@@ -15,6 +15,7 @@ from typing import Any, Literal, TypeAlias
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from npm_mcp.tools.compact import compact_dead_host, compact_redirection
 from npm_mcp.types import MCPContext
 
 # Type aliases
@@ -336,6 +337,7 @@ async def npm_list_redirections(
     enabled_only: bool = False,
     http_code: int | None = None,
     with_certificate: bool = False,
+    compact: bool | None = True,
 ) -> dict[str, Any]:
     """
     List all URL redirections with optional filtering.
@@ -349,6 +351,7 @@ async def npm_list_redirections(
         enabled_only: Only show enabled redirections (default: False)
         http_code: Filter by HTTP status code - 301, 302, 307, or 308 (optional)
         with_certificate: Only show redirections with SSL certificates (default: False)
+        compact: Return compact responses with essential fields only (optional, default: True)
 
     Returns:
         Dictionary with:
@@ -417,9 +420,14 @@ async def npm_list_redirections(
             enabled_count=enabled_count,
         )
 
+        # Apply compaction if requested (default: True)
+        result_redirections = (
+            [compact_redirection(r) for r in redirections] if compact else redirections
+        )
+
         return {
             "success": True,
-            "redirections": redirections,
+            "redirections": result_redirections,
             "total": total,
             "enabled_count": enabled_count,
         }
@@ -607,6 +615,7 @@ async def npm_list_dead_hosts(
     ctx: MCPContext,
     instance_name: str | None = None,
     enabled_only: bool = False,
+    compact: bool | None = True,
 ) -> dict[str, Any]:
     """
     List all dead hosts (404 handlers) with optional filtering.
@@ -618,6 +627,7 @@ async def npm_list_dead_hosts(
         ctx: MCP context (auto-injected)
         instance_name: Target instance name (optional, uses active instance if not specified)
         enabled_only: Only show enabled dead hosts (default: False)
+        compact: Return compact responses with essential fields only (optional, default: True)
 
     Returns:
         Dictionary with:
@@ -672,9 +682,14 @@ async def npm_list_dead_hosts(
             enabled_count=enabled_count,
         )
 
+        # Apply compaction if requested (default: True)
+        result_dead_hosts = (
+            [compact_dead_host(h) for h in dead_hosts] if compact else dead_hosts
+        )
+
         return {
             "success": True,
-            "dead_hosts": dead_hosts,
+            "dead_hosts": result_dead_hosts,
             "total": total,
             "enabled_count": enabled_count,
         }

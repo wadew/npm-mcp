@@ -57,6 +57,7 @@ ESSENTIAL_ACCESS_LIST_FIELDS = frozenset(
         "pass_auth",
         "items",
         "clients",
+        "client_count",  # Computed field added by npm_list_access_lists
     }
 )
 
@@ -101,9 +102,11 @@ ESSENTIAL_USER_FIELDS = frozenset(
     {
         "id",
         "name",
+        "nickname",
         "email",
         "is_admin",
         "is_disabled",
+        "roles",
         "created_on",
     }
 )

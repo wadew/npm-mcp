@@ -2,7 +2,7 @@
 
 This document provides a comprehensive catalog of all MCP tools available in the Nginx Proxy Manager MCP server.
 
-**Total Tools**: 28 semantic tools grouped into 10 categories (100% PRD specification)
+**Total Tools**: 28 semantic tools grouped into 9 categories (100% PRD specification)
 
 **Phase 4 Complete**: Includes unified `npm_bulk_operations` tool with 5 operations
 

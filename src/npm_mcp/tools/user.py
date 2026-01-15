@@ -22,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from npm_mcp.constants import API_USERS, REDACTED
+from npm_mcp.tools.compact import compact_user
 from npm_mcp.types import MCPContext
 
 # Initialize logger for this module
@@ -248,6 +249,7 @@ async def _handle_change_password(
 async def npm_list_users(
     ctx: MCPContext,
     instance_name: str | None = None,
+    compact: bool | None = True,
 ) -> dict[str, Any]:
     """
     List all NPM users.
@@ -258,6 +260,7 @@ async def npm_list_users(
     Args:
         ctx: MCP context (auto-injected)
         instance_name: Target instance name (optional, uses active instance if not specified)
+        compact: Return compact responses with essential fields only (optional, default: True)
 
     Returns:
         Dictionary with:
@@ -308,9 +311,12 @@ async def npm_list_users(
             total_users=len(safe_users),
         )
 
+        # Apply compaction if requested (default: True)
+        result_users = [compact_user(u) for u in safe_users] if compact else safe_users
+
         return {
             "success": True,
-            "users": safe_users,
+            "users": result_users,
             "total": len(safe_users),
         }
 

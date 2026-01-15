@@ -13,6 +13,7 @@ from typing import Any, Literal, TypeAlias
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from npm_mcp.tools.compact import compact_stream
 from npm_mcp.types import MCPContext
 
 # Type alias
@@ -251,6 +252,7 @@ async def npm_list_streams(
     instance_name: str | None = None,
     enabled_only: bool = False,
     protocol: Literal["tcp", "udp"] | None = None,
+    compact: bool | None = True,
 ) -> dict[str, Any]:
     """
     List all TCP/UDP streams with optional filtering.
@@ -263,6 +265,7 @@ async def npm_list_streams(
         instance_name: Target instance name (optional, uses active instance if not specified)
         enabled_only: Only show enabled streams (default: False)
         protocol: Filter by protocol - 'tcp' or 'udp' (optional)
+        compact: Return compact responses with essential fields only (optional, default: True)
 
     Returns:
         Dictionary with:
@@ -322,9 +325,12 @@ async def npm_list_streams(
             enabled_count=enabled_count,
         )
 
+        # Apply compaction if requested (default: True)
+        result_streams = [compact_stream(s) for s in streams] if compact else streams
+
         return {
             "success": True,
-            "streams": streams,
+            "streams": result_streams,
             "total": total,
             "enabled_count": enabled_count,
         }

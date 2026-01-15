@@ -17,6 +17,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from npm_mcp.constants import API_CERTIFICATES
+from npm_mcp.tools.compact import compact_certificate
 from npm_mcp.types import MCPContext
 
 
@@ -334,6 +335,7 @@ async def npm_list_certificates(
     days_threshold: int | None = 30,
     provider: str | None = None,
     domain_filter: str | None = None,
+    compact: bool | None = True,
 ) -> dict[str, Any]:
     """
     List all SSL/TLS certificates with optional filtering and expiration tracking.
@@ -348,6 +350,7 @@ async def npm_list_certificates(
         days_threshold: Days threshold for expiring soon (optional, default: 30)
         provider: Filter by provider (letsencrypt|custom) (optional)
         domain_filter: Filter by domain name (optional, substring match)
+        compact: Return compact responses with essential fields only (optional, default: True)
 
     Returns:
         Dictionary with:
@@ -411,9 +414,14 @@ async def npm_list_certificates(
             expiring_soon_count=expiring_soon_count,
         )
 
+        # Apply compaction if requested (default: True)
+        result_certs = (
+            [compact_certificate(c) for c in certificates] if compact else certificates
+        )
+
         return {
             "success": True,
-            "certificates": certificates,
+            "certificates": result_certs,
             "total": total,
             "expiring_soon_count": expiring_soon_count,
         }

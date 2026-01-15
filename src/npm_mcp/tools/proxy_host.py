@@ -15,6 +15,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from npm_mcp.constants import API_PROXY_HOSTS
+from npm_mcp.tools.compact import compact_proxy_host
 from npm_mcp.types import MCPContext
 
 # Constants
@@ -376,6 +377,7 @@ async def npm_list_proxy_hosts(
     enabled_only: bool | None = False,
     page: int | None = 1,
     limit: int | None = 50,
+    compact: bool | None = True,
 ) -> dict[str, Any]:
     """
     List all proxy hosts with optional filtering.
@@ -390,6 +392,7 @@ async def npm_list_proxy_hosts(
         enabled_only: Show only enabled hosts (optional, default: False)
         page: Page number for pagination (optional, default: 1)
         limit: Results per page (optional, default: 50)
+        compact: Return compact responses with essential fields only (optional, default: True)
 
     Returns:
         Dictionary with:
@@ -458,9 +461,16 @@ async def npm_list_proxy_hosts(
             returned=len(paginated_hosts),
         )
 
+        # Apply compaction if requested (default: True)
+        result_hosts = (
+            [compact_proxy_host(h) for h in paginated_hosts]
+            if compact
+            else paginated_hosts
+        )
+
         return {
             "success": True,
-            "proxy_hosts": paginated_hosts,
+            "proxy_hosts": result_hosts,
             "total": total,
             "page": page_num,
             "limit": limit_num,

@@ -13,6 +13,7 @@ from typing import Any, Literal, TypeAlias
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from npm_mcp.tools.compact import compact_access_list
 from npm_mcp.types import MCPContext
 
 # Type alias
@@ -139,6 +140,7 @@ async def _handle_delete(
 async def npm_list_access_lists(
     ctx: MCPContext,
     instance_name: str | None = None,
+    compact: bool | None = True,
 ) -> dict[str, Any]:
     """
     List all access lists for IP-based access control.
@@ -149,6 +151,7 @@ async def npm_list_access_lists(
     Args:
         ctx: MCP context (auto-injected)
         instance_name: Target instance name (optional, uses active instance if not specified)
+        compact: Return compact responses with essential fields only (optional, default: True)
 
     Returns:
         Dictionary with:
@@ -193,9 +196,14 @@ async def npm_list_access_lists(
             total=total,
         )
 
+        # Apply compaction if requested (default: True)
+        result_lists = (
+            [compact_access_list(a) for a in access_lists] if compact else access_lists
+        )
+
         return {
             "success": True,
-            "access_lists": access_lists,
+            "access_lists": result_lists,
             "total": total,
         }
 

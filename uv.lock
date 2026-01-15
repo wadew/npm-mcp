@@ -609,7 +609,7 @@ wheels = [
 
 [[package]]
 name = "npm-mcp"
-version = "1.0.0rc4"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },

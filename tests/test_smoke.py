@@ -32,7 +32,7 @@ def test_smoke_test() -> None:
 def test_import_main_package() -> None:
     """Test that the main package can be imported."""
     assert hasattr(npm_mcp, "__version__")
-    assert npm_mcp.__version__ == "0.1.0-alpha"
+    assert npm_mcp.__version__ == "1.0.0-rc2"
 
 
 def test_import_subpackages() -> None:

@@ -18,7 +18,7 @@ def register_security_prompts(mcp: FastMCP[Any]) -> None:
     """
 
     @mcp.prompt(
-        name="security_audit",
+        name="npm_security_audit",
         description="Review access lists and check for security misconfigurations",
     )
     def security_audit_prompt(

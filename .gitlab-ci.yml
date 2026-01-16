@@ -577,7 +577,7 @@ mirror:github:
   script:
     - echo "Mirroring to GitHub..."
     - git remote add github https://${GITHUB_COM_TOKEN}@github.com/wadew/npm-mcp.git || true
-    - git push github HEAD:main --tags --force
+    - git push github HEAD:refs/heads/main --tags --force
   environment:
     name: github
     url: https://github.com/wadew/npm-mcp

@@ -51,14 +51,16 @@ python -m npm_mcp
 ### Option 2: Docker
 
 ```bash
-# Pull from Docker Hub
-docker pull wadewoolwine/npm-mcp-server:latest
+# Clone and build locally
+git clone https://github.com/wadew/npm-mcp.git
+cd npm-mcp
+docker build -t npm-mcp-server:latest .
 
 # Run with configuration
 docker run -i \
   -v ~/.npm-mcp:/config \
   -e NPM_MCP_CONFIG=/config/instances.yaml \
-  wadewoolwine/npm-mcp-server:latest
+  npm-mcp-server:latest
 ```
 
 ### Option 3: From Source
@@ -149,7 +151,7 @@ Add to your Claude Desktop configuration (`~/Library/Application Support/Claude/
 }
 ```
 
-**Or with Docker:**
+**Or with Docker (after building locally):**
 
 ```json
 {
@@ -164,7 +166,7 @@ Add to your Claude Desktop configuration (`~/Library/Application Support/Claude/
         "${HOME}/.npm-mcp:/config",
         "-e",
         "NPM_MCP_CONFIG=/config/instances.yaml",
-        "wadewoolwine/npm-mcp-server:latest"
+        "npm-mcp-server:latest"
       ]
     }
   }
@@ -298,7 +300,7 @@ The server provides 28 comprehensive tools across 9 functional categories:
 - **Robust Error Handling**: Retry logic, graceful degradation, detailed error messages
 - **Structured Logging**: Comprehensive logging with structlog for debugging
 - **Type Safety**: Complete type hints and Pydantic validation
-- **Docker Support**: Production-ready Docker image (181MB)
+- **Docker Support**: Production-ready Dockerfile for local builds
 - **CI/CD Ready**: GitLab CI/CD pipeline with automated testing
 
 ## Usage Examples
@@ -511,7 +513,7 @@ All development phases complete:
 | Tests Passing | 809/809 |
 | Lines of Code | ~15,000 |
 | Documentation | ~10,000 lines |
-| Docker Image Size | 181MB |
+| Docker Image Size | ~180MB (local build) |
 
 ### Roadmap
 

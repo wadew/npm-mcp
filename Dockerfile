@@ -38,7 +38,7 @@ FROM python:3.11-slim
 # Metadata
 LABEL maintainer="Wade Woolwine <wade.woolwine@gmail.com>"
 LABEL description="Nginx Proxy Manager MCP Server - AI-powered NPM management"
-LABEL version="1.0.0-rc1"
+LABEL version="1.0.0"
 LABEL org.opencontainers.image.source="https://github.com/wadew/npm-mcp"
 LABEL org.opencontainers.image.licenses="MIT"
 
